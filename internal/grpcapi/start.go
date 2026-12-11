@@ -63,7 +63,11 @@ func decode(req *nodev1.StartRequest) (config.StartRequest, error) {
 	if err != nil {
 		return config.StartRequest{}, err
 	}
-	return config.StartRequest{KeepAliveSeconds: req.GetKeepAliveSeconds(), Peers: peers, Config: config.Interface{
+	routing, err := decodeRouting(req.GetRouting())
+	if err != nil {
+		return config.StartRequest{}, err
+	}
+	return config.StartRequest{Routing: routing, KeepAliveSeconds: req.GetKeepAliveSeconds(), Peers: peers, Config: config.Interface{
 		Name: base.GetInterfaceName(), PrivateKey: base.GetPrivateKey(), PresharedKey: base.GetPresharedKey(),
 		ListenPort: uint16(base.GetListenPort()), MTU: mtu, Addresses: addresses,
 	}}, nil
@@ -109,7 +113,7 @@ func prefixes(values []string) ([]netip.Prefix, error) {
 
 func info(item lifecycle.Info) *nodev1.Info {
 	return &nodev1.Info{Started: item.Started, NodeVersion: item.NodeVersion, ExecutionId: item.ExecutionID,
-		InterfaceName: item.Interface, InterfaceIndex: int32(item.Index), WireguardToolsVersion: item.WireGuardToolsVersion}
+		InterfaceName: item.Interface, InterfaceIndex: int32(item.Index), WireguardToolsVersion: item.WireGuardToolsVersion, Routing: encodeRouting(item.Routing)}
 }
 
 func rpcError(err error) error {
@@ -118,9 +122,9 @@ func rpcError(err error) error {
 	switch reason {
 	case "invalid_config":
 		code = codes.InvalidArgument
-	case "stale_execution", "interface_not_started", "egress_probe_disabled":
+	case "stale_execution", "interface_not_started", "egress_probe_disabled", "ipv4_forwarding_disabled":
 		code = codes.FailedPrecondition
-	case "interface_occupied":
+	case "interface_occupied", "routing_conflict":
 		code = codes.AlreadyExists
 	case "egress_probe_busy":
 		code = codes.ResourceExhausted

@@ -55,7 +55,7 @@ func respond(w http.ResponseWriter, result any, err error) {
 	switch code {
 	case "invalid_config":
 		status = http.StatusBadRequest
-	case "interface_occupied", "stale_execution":
+	case "interface_occupied", "stale_execution", "routing_conflict", "ipv4_forwarding_disabled":
 		status = http.StatusConflict
 	case "egress_probe_busy":
 		status = http.StatusTooManyRequests

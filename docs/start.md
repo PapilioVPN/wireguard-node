@@ -1,8 +1,9 @@
 # Start and attach
 
 WireGuard Node manages one Linux WireGuard interface at a time. This
-increment manages the native interface, its addresses, and initial peers.
-It does not configure host forwarding, NAT, or policy routing.
+request manages the native interface, its addresses, and initial peers.
+It can also opt into [IPv4 routing](routing.md) without taking over host
+forwarding or firewall policy.
 
 | Call | HTTP | gRPC |
 | --- | --- | --- |
