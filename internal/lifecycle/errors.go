@@ -8,6 +8,7 @@ import (
 	"github.com/PapilioVPN/wireguard-node/internal/execution"
 	"github.com/PapilioVPN/wireguard-node/internal/probe"
 	"github.com/PapilioVPN/wireguard-node/internal/routing"
+	"github.com/PapilioVPN/wireguard-node/internal/stats"
 )
 
 func ErrorCode(err error) string {
@@ -32,6 +33,8 @@ func ErrorCode(err error) string {
 		return "peer_state_unknown"
 	case errors.Is(err, ErrSync):
 		return "peer_sync_failed"
+	case errors.Is(err, stats.ErrDrainRequired):
+		return "peer_traffic_drain_required"
 	case errors.Is(err, ErrPeerStats):
 		return "peer_sample_failed"
 	case errors.Is(err, ErrLinkUnavailable):

@@ -37,7 +37,7 @@ func (m *Manager) PeerTraffic(ctx context.Context, id, peerID string, reset bool
 	if peerID != "" {
 		return active.peerLedger.One(peerID, key, reset), nil
 	}
-	return active.peerLedger.All(active.roster.Owner, reset), nil
+	return active.peerLedger.All(active.roster.Owner, reset)
 }
 
 func (m *Manager) PeerActivity(ctx context.Context, id, peerID string) (stats.PeerActivity, error) {
@@ -151,4 +151,26 @@ func retirePeers(active *managed, changes []peers.Retire, changed bool) {
 		active.nextPeerRead = time.Time{}
 		active.inventory = nil
 	}
+}
+
+func (m *Manager) DrainPeerTraffic(ctx context.Context, id string, limit uint32) (stats.DrainResult, error) {
+	if !validID(id) || limit > stats.MaxDrainSize {
+		return stats.DrainResult{}, config.ErrInvalid
+	}
+	if limit == 0 {
+		limit = stats.DefaultDrainSize
+	}
+	if err := m.admit(ctx); err != nil {
+		return stats.DrainResult{}, err
+	}
+	defer m.release()
+	m.touch()
+	active, err := m.requireSampledExecution(id)
+	if err != nil {
+		return stats.DrainResult{}, err
+	}
+	if err := refreshPeerSample(m.kernel, active, m.peerSampleInterval); err != nil {
+		return stats.DrainResult{}, err
+	}
+	return active.peerLedger.Drain(active.roster.Owner, int(limit)), nil
 }

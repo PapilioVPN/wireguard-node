@@ -23,7 +23,7 @@ func TestPeerLedgerSamplesTrafficAndActivity(t *testing.T) {
 	var ledger PeerLedger
 	ledger.Observe(now, fixture, owner)
 	checkUsage(t, ledger.One("a", a, true), PeerUsage{ID: "a", PublicKey: a.String(), Traffic: Traffic{120, 80}})
-	checkUsage(t, ledger.All(owner, false), PeerUsage{ID: "b", PublicKey: b.String(), Traffic: Traffic{50, 30}})
+	checkUsage(t, allUsage(t, &ledger, owner, false), PeerUsage{ID: "b", PublicKey: b.String(), Traffic: Traffic{50, 30}})
 	got := ledger.Activity(now, "a", a)
 	if !got.Online || got.EndpointIP != "192.0.2.1" || got.LastActiveUnix != now.Unix() || got.LastHandshakeUnix != fixture[0].LastHandshakeTime.Unix() {
 		t.Fatalf("initial activity = %+v", got)
@@ -53,22 +53,22 @@ func TestPeerLedgerRetiresAndTransfersWithoutDoubleCounting(t *testing.T) {
 	owners[key] = "new"
 	p[0].TransmitBytes += 4
 	ledger.Observe(now, p, owner)
-	checkUsage(t, ledger.All(owner, true),
+	checkUsage(t, allUsage(t, &ledger, owner, true),
 		PeerUsage{ID: "new", PublicKey: key.String(), Traffic: Traffic{4, 0}},
 		PeerUsage{ID: "old", PublicKey: key.String(), Traffic: Traffic{10, 20}, Retired: true})
-	checkUsage(t, ledger.All(owner, false))
+	checkUsage(t, allUsage(t, &ledger, owner, false))
 
 	p[0].ReceiveBytes += 5
 	ledger.Observe(now, p, owner)
 	ledger.Retire(key, "")
 	delete(owners, key)
-	checkUsage(t, ledger.All(owner, false), PeerUsage{ID: "new", PublicKey: key.String(), Traffic: Traffic{0, 5}, Retired: true})
+	checkUsage(t, allUsage(t, &ledger, owner, false), PeerUsage{ID: "new", PublicKey: key.String(), Traffic: Traffic{0, 5}, Retired: true})
 	owners[key] = "new"
 	p[0].TransmitBytes, p[0].ReceiveBytes = 1, 2
 	ledger.Observe(now, p, owner)
-	checkUsage(t, ledger.All(owner, false), PeerUsage{ID: "new", PublicKey: key.String(), Traffic: Traffic{1, 7}})
+	checkUsage(t, allUsage(t, &ledger, owner, false), PeerUsage{ID: "new", PublicKey: key.String(), Traffic: Traffic{1, 7}})
 	checkUsage(t, ledger.One("new", key, true), PeerUsage{ID: "new", PublicKey: key.String(), Traffic: Traffic{1, 7}})
-	checkUsage(t, ledger.All(owner, false))
+	checkUsage(t, allUsage(t, &ledger, owner, false))
 }
 
 func TestPeerLedgerPreservesPendingUsageAcrossNativeCounterReset(t *testing.T) {
@@ -96,4 +96,13 @@ func checkUsage(t *testing.T, got []PeerUsage, want ...PeerUsage) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("usage = %+v; want %+v", got, want)
 	}
+}
+
+func allUsage(t *testing.T, ledger *PeerLedger, owner func(wgtypes.Key) string, reset bool) []PeerUsage {
+	t.Helper()
+	rows, err := ledger.All(owner, reset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows
 }

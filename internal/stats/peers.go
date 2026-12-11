@@ -1,10 +1,8 @@
 package stats
 
 import (
-	"cmp"
 	"math"
 	"net/netip"
-	"slices"
 	"time"
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
@@ -141,42 +139,6 @@ func (l *PeerLedger) One(id string, key wgtypes.Key, reset bool) []PeerUsage {
 			l.live[key] = entry
 		}
 	}
-	return rows
-}
-
-func (l *PeerLedger) All(owner func(wgtypes.Key) string, reset bool) []PeerUsage {
-	rows := []PeerUsage{}
-	for key, entry := range l.live {
-		if owner(key) != entry.owner {
-			continue
-		}
-		arch := peerIdentity{id: entry.owner, key: key}
-		total := sum(entry.pending, l.retired[arch])
-		if total != (Traffic{}) {
-			rows = append(rows, row(arch, total, false))
-			if reset {
-				entry.pending = Traffic{}
-				l.live[key] = entry
-				delete(l.retired, arch)
-			}
-		}
-	}
-	for arch, traffic := range l.retired {
-		owned := owner(arch.key) == arch.id
-		if owned && l.live[arch.key].owner == arch.id {
-			continue // included in the live row
-		}
-		rows = append(rows, row(arch, traffic, !owned))
-		if reset {
-			delete(l.retired, arch)
-		}
-	}
-	slices.SortFunc(rows, func(a, b PeerUsage) int {
-		if x := cmp.Compare(a.ID, b.ID); x != 0 {
-			return x
-		}
-		return cmp.Compare(a.PublicKey, b.PublicKey)
-	})
 	return rows
 }
 
