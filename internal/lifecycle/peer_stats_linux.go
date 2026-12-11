@@ -9,6 +9,7 @@ import (
 	"github.com/PapilioVPN/wireguard-node/internal/execution"
 	"github.com/PapilioVPN/wireguard-node/internal/peers"
 	"github.com/PapilioVPN/wireguard-node/internal/stats"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
 var ErrPeerStats = errors.New("peer_sample_failed")
@@ -83,20 +84,27 @@ func refreshPeerSample(kernel peerKernel, active *managed, interval time.Duratio
 	if time.Now().Before(active.nextPeerRead) {
 		return active.peerReadError
 	}
+	_, _, err := observePeerSample(kernel, active, interval)
+	return err
+}
+
+func observePeerSample(kernel peerKernel, active *managed, interval time.Duration) ([]wgtypes.Peer, time.Time, error) {
 	observed, err := kernel.ObservePeers(active.link)
+	at := time.Now()
+	active.inventory = nil
 	switch {
 	case errors.Is(err, execution.ErrLinkMissing):
 		err = ErrLinkUnavailable
 	case err != nil:
 		err = errors.Join(ErrPeerStats, err)
 	default:
-		active.peerLedger.Observe(time.Now(), observed, active.roster.Owner)
+		active.peerLedger.Observe(at, observed, active.roster.Owner)
 	}
 	if err != nil && active.peerReadError == nil {
 		active.log("Warning", "WireGuard peer sample skipped ("+ErrorCode(err)+")")
 	}
-	active.nextPeerRead, active.peerReadError = time.Now().Add(interval), err
-	return err
+	active.nextPeerRead, active.peerReadError = at.Add(interval), err
+	return observed, at, err
 }
 
 func (m *Manager) schedulePeerSample(active *managed) {
@@ -141,5 +149,6 @@ func retirePeers(active *managed, changes []peers.Retire, changed bool) {
 	}
 	if changed || len(changes) != 0 {
 		active.nextPeerRead = time.Time{}
+		active.inventory = nil
 	}
 }

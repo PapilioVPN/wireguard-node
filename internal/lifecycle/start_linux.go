@@ -45,6 +45,7 @@ type managed struct {
 	peerStateUnknown bool
 	traffic          stats.InterfaceWindow
 	peerLedger       stats.PeerLedger
+	inventory        *peers.Inventory
 	nextPeerRead     time.Time
 	peerReadError    error
 	startedAt        time.Time
@@ -91,11 +92,7 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 	// disconnected caller. The operation must finish or clean up.
 	m.touch()
 	defer m.touch()
-	prepared, err := config.PrepareLink(req.Config)
-	if err != nil {
-		return StartResult{}, err
-	}
-	routeConfig, err := config.PrepareRouting(req.Routing, prepared.Name)
+	prepared, routeConfig, err := config.PrepareSettings(req)
 	if err != nil {
 		return StartResult{}, err
 	}

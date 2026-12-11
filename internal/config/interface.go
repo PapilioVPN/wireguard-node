@@ -96,3 +96,17 @@ func IPNet(prefix netip.Prefix) net.IPNet {
 }
 
 func invalid(field string) error { return fmt.Errorf("%w: %s", ErrInvalid, field) }
+
+// NativePrefix converts a kernel address without discarding its host bits.
+func NativePrefix(ip net.IPNet) (netip.Prefix, bool) {
+	addr, ok := netip.AddrFromSlice(ip.IP)
+	if !ok {
+		return netip.Prefix{}, false
+	}
+	addr = addr.Unmap()
+	ones, bits := ip.Mask.Size()
+	if bits != addr.BitLen() {
+		return netip.Prefix{}, false
+	}
+	return netip.PrefixFrom(addr, ones), true
+}

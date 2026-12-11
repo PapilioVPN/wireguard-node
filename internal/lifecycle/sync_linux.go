@@ -114,5 +114,6 @@ func restorePeers(kernel peerKernel, active *managed) error {
 	}
 	active.peerStateUnknown = false
 	active.nextPeerRead = time.Time{}
+	active.inventory = nil
 	return nil
 }
