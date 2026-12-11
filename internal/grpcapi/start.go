@@ -59,20 +59,30 @@ func decode(req *nodev1.StartRequest) (config.StartRequest, error) {
 		value := uint16(base.GetMtu())
 		mtu = &value
 	}
-	out := config.StartRequest{KeepAliveSeconds: req.GetKeepAliveSeconds(),
-		Peers: make([]config.Peer, 0, len(req.GetPeers())), Config: config.Interface{
-			Name: base.GetInterfaceName(), PrivateKey: base.GetPrivateKey(), PresharedKey: base.GetPresharedKey(),
-			ListenPort: uint16(base.GetListenPort()), MTU: mtu, Addresses: addresses,
-		}}
-	for _, p := range req.GetPeers() {
+	peers, err := decodePeers(req.GetPeers())
+	if err != nil {
+		return config.StartRequest{}, err
+	}
+	return config.StartRequest{KeepAliveSeconds: req.GetKeepAliveSeconds(), Peers: peers, Config: config.Interface{
+		Name: base.GetInterfaceName(), PrivateKey: base.GetPrivateKey(), PresharedKey: base.GetPresharedKey(),
+		ListenPort: uint16(base.GetListenPort()), MTU: mtu, Addresses: addresses,
+	}}, nil
+}
+
+func decodePeers(input []*nodev1.Peer) ([]config.Peer, error) {
+	if len(input) > config.MaxPeers {
+		return nil, config.ErrInvalid
+	}
+	out := make([]config.Peer, 0, len(input))
+	for _, p := range input {
 		if len(p.GetAllowedIps()) > config.MaxPeerIPs {
-			return config.StartRequest{}, config.ErrInvalid
+			return nil, config.ErrInvalid
 		}
 		allowed, err := prefixes(p.GetAllowedIps())
 		if err != nil {
-			return config.StartRequest{}, err
+			return nil, config.ErrInvalid
 		}
-		out.Peers = append(out.Peers, config.Peer{ID: p.GetId(), PublicKey: p.GetPublicKey(), AllowedIPs: allowed})
+		out = append(out, config.Peer{ID: p.GetId(), PublicKey: p.GetPublicKey(), AllowedIPs: allowed})
 	}
 	return out, nil
 }
@@ -100,7 +110,7 @@ func rpcError(err error) error {
 	switch reason {
 	case "invalid_config":
 		code = codes.InvalidArgument
-	case "stale_execution":
+	case "stale_execution", "interface_not_started":
 		code = codes.FailedPrecondition
 	case "interface_occupied":
 		code = codes.AlreadyExists

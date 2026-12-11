@@ -2,7 +2,7 @@ package execution
 
 import (
 	"fmt"
-	"net"
+	"net/netip"
 	"os"
 	"runtime"
 	"testing"
@@ -27,14 +27,14 @@ func BenchmarkAttachHealth(b *testing.B) {
 				b.Fatal(err)
 			}
 			link := config.Link{Name: fmt.Sprintf("wgbench%d", i), PrivateKey: key, ListenPort: 0}
-			initial := config.InitialPeers{Peers: make([]wgtypes.PeerConfig, count)}
+			initial := config.PeerSet{Peers: make([]config.ManagedPeer, count)}
 			for i := range initial.Peers {
 				p, err := wgtypes.GeneratePrivateKey()
 				if err != nil {
 					b.Fatal(err)
 				}
-				addr := net.IPNet{IP: net.IP{10, 4, byte(i >> 8), byte(i)}, Mask: net.CIDRMask(32, 32)}
-				initial.Peers[i] = wgtypes.PeerConfig{PublicKey: p.PublicKey(), AllowedIPs: []net.IPNet{addr}}
+				addr := netip.PrefixFrom(netip.AddrFrom4([4]byte{10, 4, byte(i >> 8), byte(i)}), 32)
+				initial.Peers[i] = config.ManagedPeer{Key: p.PublicKey(), Prefixes: []netip.Prefix{addr}}
 			}
 			id, err := k.Create(link, initial)
 			if err != nil {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/PapilioVPN/wireguard-node/internal/config"
+	"github.com/PapilioVPN/wireguard-node/internal/peers"
 	"github.com/vishvananda/netlink"
 	"golang.zx2c4.com/wireguard/wgctrl"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
@@ -52,7 +53,7 @@ func (k *Kernel) Close() error {
 
 func (l Link) alias() string { return "papiliovpn.wg." + l.ID }
 
-func (k *Kernel) Create(cfg config.Link, peers config.InitialPeers) (Link, error) {
+func (k *Kernel) Create(cfg config.Link, initial config.PeerSet) (Link, error) {
 	var token [16]byte
 	rand.Read(token[:])
 	link := &netlink.Wireguard{LinkAttrs: netlink.LinkAttrs{Name: cfg.Name, MTU: cfg.MTU}}
@@ -71,7 +72,7 @@ func (k *Kernel) Create(cfg config.Link, peers config.InitialPeers) (Link, error
 		return Link{}, errors.Join(fmt.Errorf("mark link ownership: %w", err), k.links.LinkDel(link))
 	}
 	port := cfg.ListenPort
-	native := wgtypes.Config{PrivateKey: &cfg.PrivateKey, ListenPort: &port, Peers: peers.Peers}
+	native := wgtypes.Config{PrivateKey: &cfg.PrivateKey, ListenPort: &port, Peers: peers.Startup(initial.Peers, cfg.PresharedKey)}
 	if err := k.wg.ConfigureDevice(cfg.Name, native); err != nil {
 		return Link{}, k.failed(identity, "configure WireGuard", err)
 	}

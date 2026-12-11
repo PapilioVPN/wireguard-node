@@ -29,6 +29,7 @@ func Handler(manager *lifecycle.Manager) http.Handler {
 		respond(w, out, err)
 	})
 	h.HandleFunc("POST /v1/stop", func(w http.ResponseWriter, r *http.Request) { stop(manager, w, r) })
+	h.HandleFunc("POST /v1/peers/sync", func(w http.ResponseWriter, r *http.Request) { syncPeers(manager, w, r) })
 	return h
 }
 

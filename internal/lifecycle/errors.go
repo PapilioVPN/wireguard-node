@@ -16,6 +16,12 @@ func ErrorCode(err error) string {
 		return "recovery_failed"
 	case errors.Is(err, execution.ErrOccupied):
 		return "interface_occupied"
+	case errors.Is(err, ErrSyncRecovery):
+		return "peer_state_unknown"
+	case errors.Is(err, ErrSync):
+		return "peer_sync_failed"
+	case errors.Is(err, ErrLinkUnavailable):
+		return "interface_not_started"
 	case errors.Is(err, ErrStop):
 		return "stop_failed"
 	case errors.Is(err, ErrStale):

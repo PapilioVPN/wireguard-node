@@ -14,11 +14,7 @@ var (
 )
 
 func (m *Manager) Stop(ctx context.Context, id string) error {
-	if len(id) != 32 {
-		return config.ErrInvalid
-	}
-	var token [16]byte
-	if _, err := hex.Decode(token[:], []byte(id)); err != nil {
+	if !validID(id) {
 		return config.ErrInvalid
 	}
 	if err := m.admit(ctx); err != nil {
@@ -58,4 +54,13 @@ func (m *Manager) Close() error {
 	err := m.stopActive()
 	m.setLease(0)
 	return errors.Join(err, m.kernel.Close())
+}
+
+func validID(id string) bool {
+	if len(id) != 32 {
+		return false
+	}
+	var token [16]byte
+	_, err := hex.Decode(token[:], []byte(id))
+	return err == nil
 }

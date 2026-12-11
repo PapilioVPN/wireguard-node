@@ -45,7 +45,14 @@ type Link struct {
 	Addresses    []netip.Prefix
 }
 
-type InitialPeers struct {
-	Peers    []wgtypes.PeerConfig
+type PeerSet struct {
+	Peers    []ManagedPeer
 	Excluded []string
+}
+
+// ManagedPeer is the normalized identity and native public routing config.
+type ManagedPeer struct {
+	ID       string
+	Key      wgtypes.Key
+	Prefixes []netip.Prefix
 }

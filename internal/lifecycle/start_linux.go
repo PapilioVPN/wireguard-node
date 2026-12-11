@@ -30,9 +30,10 @@ type Manager struct {
 }
 
 type managed struct {
-	link    execution.Link
-	config  config.Link
-	initial config.InitialPeers
+	link             execution.Link
+	config           config.Link
+	roster           config.PeerSet
+	peerStateUnknown bool
 }
 
 type Info struct {
@@ -104,14 +105,14 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 	m.active = nil
 	link, err := m.kernel.Create(prepared, initial)
 	if err == nil {
-		m.active = &managed{link: link, config: prepared, initial: initial}
+		m.active = &managed{link: link, config: prepared, roster: initial}
 		m.setLease(newLease)
 		return StartResult{Info: m.describe(true), ExcludedPeers: initial.Excluded}, nil
 	}
 	if prior == nil || prior.link.Name == prepared.Name && errors.Is(err, execution.ErrOccupied) {
 		return StartResult{}, errors.Join(ErrApply, err)
 	}
-	restored, restoreErr := m.kernel.Create(prior.config, prior.initial)
+	restored, restoreErr := m.kernel.Create(prior.config, prior.roster)
 	if restoreErr != nil {
 		return StartResult{}, errors.Join(ErrRecovery, err, restoreErr)
 	}

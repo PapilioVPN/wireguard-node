@@ -1,0 +1,93 @@
+package lifecycle
+
+import (
+	"context"
+	"errors"
+
+	"github.com/PapilioVPN/wireguard-node/internal/config"
+	"github.com/PapilioVPN/wireguard-node/internal/execution"
+	"github.com/PapilioVPN/wireguard-node/internal/peers"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
+)
+
+var (
+	ErrLinkUnavailable = errors.New("interface_not_started")
+	ErrSync            = errors.New("peer_sync_failed")
+	ErrSyncRecovery    = errors.New("peer_state_unknown")
+)
+
+type SyncResult struct {
+	Added         uint32   `json:"added"`
+	Updated       uint32   `json:"updated"`
+	Removed       uint32   `json:"removed"`
+	ExcludedPeers []string `json:"excluded_peers,omitempty"`
+}
+
+func (m *Manager) SyncPeers(ctx context.Context, id string, input []config.Peer) (SyncResult, error) {
+	if !validID(id) {
+		return SyncResult{}, config.ErrInvalid
+	}
+	if err := m.admit(ctx); err != nil {
+		return SyncResult{}, err
+	}
+	defer m.release()
+	m.touch()
+	defer m.touch()
+	active := m.active
+	if active == nil {
+		return SyncResult{}, ErrLinkUnavailable
+	}
+	if active.link.ID != id {
+		return SyncResult{}, ErrStale
+	}
+	desired, err := config.PreparePeers(active.config, input)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	return applyRoster(m.kernel, active, desired)
+}
+
+// A returned apply error can follow a partly acknowledged multipart write.
+// Isolate the native boundary so recovery can be checked with a faulting fixture.
+type peerKernel interface {
+	ApplyPeers(execution.Link, []wgtypes.PeerConfig) error
+	ObservePeers(execution.Link) ([]wgtypes.Peer, error)
+}
+
+func applyRoster(kernel peerKernel, active *managed, desired config.PeerSet) (SyncResult, error) {
+	plan := peers.Sync(active.roster.Peers, desired.Peers, active.config.PresharedKey)
+	if active.peerStateUnknown {
+		observed, err := kernel.ObservePeers(active.link)
+		if err != nil {
+			return SyncResult{}, errors.Join(ErrSyncRecovery, err)
+		}
+		plan = peers.FromKernel(observed, desired.Peers, active.config.PresharedKey)
+	}
+	err := kernel.ApplyPeers(active.link, plan.Writes)
+	if err != nil {
+		if errors.Is(err, execution.ErrLinkMissing) {
+			return SyncResult{}, ErrLinkUnavailable
+		}
+		if restoreErr := restorePeers(kernel, active); restoreErr != nil {
+			active.peerStateUnknown = true
+			return SyncResult{}, errors.Join(ErrSyncRecovery, err, restoreErr)
+		}
+		return SyncResult{}, errors.Join(ErrSync, err)
+	}
+	active.roster = desired
+	active.peerStateUnknown = false
+	return SyncResult{Added: plan.Added, Updated: plan.Updated, Removed: plan.Removed, ExcludedPeers: desired.Excluded}, nil
+}
+
+func restorePeers(kernel peerKernel, active *managed) error {
+	observed, err := kernel.ObservePeers(active.link)
+	if err != nil {
+		return err
+	}
+	plan := peers.FromKernel(observed, active.roster.Peers, active.config.PresharedKey)
+	if err := kernel.ApplyPeers(active.link, plan.Writes); err != nil {
+		return err
+	}
+	active.peerStateUnknown = false
+	return nil
+}

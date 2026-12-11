@@ -1,31 +1,28 @@
 package config
 
 import (
-	"net"
 	"net/netip"
 	"slices"
-	"time"
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
-func PreparePeers(link Link, input []Peer) (InitialPeers, error) {
+func PreparePeers(link Link, input []Peer) (PeerSet, error) {
 	if len(input) > MaxPeers {
-		return InitialPeers{}, invalid("initial peer count")
+		return PeerSet{}, invalid("initial peer count")
 	}
-	var out InitialPeers
+	var out PeerSet
 	byID := make(map[string]bool, len(input))
 	keys := make(map[wgtypes.Key]bool, len(input))
 	occupied := make(map[netip.Prefix]bool)
 	server := link.PrivateKey.PublicKey()
-	keepAlive := time.Duration(0)
 	for i := len(input) - 1; i >= 0; i-- {
 		p := input[i]
 		if p.ID == "" || byID[p.ID] {
 			continue
 		}
 		if len(p.ID) > 320 || len(p.AllowedIPs) > MaxPeerIPs {
-			return InitialPeers{}, invalid("initial peer limits")
+			return PeerSet{}, invalid("initial peer limits")
 		}
 		byID[p.ID] = true
 		key, err := wgtypes.ParseKey(p.PublicKey)
@@ -39,20 +36,18 @@ func PreparePeers(link Link, input []Peer) (InitialPeers, error) {
 			continue
 		}
 		if keys[key] {
-			return InitialPeers{}, invalid("duplicate peer key")
+			return PeerSet{}, invalid("duplicate peer key")
 		}
 		keys[key] = true
-		peer := wgtypes.PeerConfig{PublicKey: key, PresharedKey: link.PresharedKey,
-			AllowedIPs: make([]net.IPNet, 0, len(allowed)), PersistentKeepaliveInterval: &keepAlive}
 		for _, prefix := range allowed {
 			if occupied[prefix] {
-				return InitialPeers{}, invalid("duplicate allowed prefix")
+				return PeerSet{}, invalid("duplicate allowed prefix")
 			}
 			occupied[prefix] = true
-			peer.AllowedIPs = append(peer.AllowedIPs, IPNet(prefix))
 		}
-		out.Peers = append(out.Peers, peer)
+		out.Peers = append(out.Peers, ManagedPeer{ID: p.ID, Key: key, Prefixes: allowed})
 	}
+	slices.Reverse(out.Peers)
 	slices.Reverse(out.Excluded)
 	return out, nil
 }

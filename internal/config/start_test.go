@@ -54,7 +54,7 @@ func TestPreparePeers(t *testing.T) {
 	}
 	result, err := PreparePeers(link, desired)
 	if err != nil || !slices.Equal(result.Excluded, []string{"outside", "bad"}) ||
-		len(result.Peers) != 1 || result.Peers[0].PublicKey != good {
+		len(result.Peers) != 1 || result.Peers[0].Key != good {
 		t.Fatalf("unexpected normalized startup peers: excluded=%v, err=%v", result.Excluded, err)
 	}
 	desired = append(desired, Peer{ID: "duplicate", PublicKey: old.String(), AllowedIPs: desired[1].AllowedIPs})
