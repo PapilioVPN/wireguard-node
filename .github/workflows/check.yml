@@ -1,0 +1,51 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  GOWORK: 'off'
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version-file: go.mod
+      - name: Prepare the disposable Linux runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends wireguard-tools nftables
+          sudo modprobe wireguard
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Check Go code and native execution
+        run: |
+          test -z "$(gofmt -l cmd internal)"
+          go mod tidy -diff
+          go vet ./...
+          go test -race -count=1 ./...
+          bash scripts/ci/native-test.sh
+      - name: Build the release package and verify install, upgrade and rollback
+        id: package
+        run: |
+          older=$(GITHUB_OUTPUT= WIREGUARD_NODE_VERSION=1.0.0-rc.2 bash scripts/ci/package.sh "$RUNNER_TEMP/previous")
+          archive=$(bash scripts/ci/package.sh)
+          bash scripts/ci/installer-smoke.sh "$older" "$archive"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: dist/${{ steps.package.outputs.name }}*
+          if-no-files-found: error
+          compression-level: 0

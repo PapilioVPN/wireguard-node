@@ -25,3 +25,14 @@ unshare --user --map-root-user --net env WG_NODE_NATIVE=1 GOMAXPROCS=2 \
 
 Regenerate bindings using **bash scripts/ci/generate-grpc.sh** with protoc
 32.1, protoc-gen-go 1.36.12, and protoc-gen-go-grpc 1.6.1.
+
+## Release
+
+The Checks workflow builds all Linux amd64 assets and tests the full archive
+against a separately versioned upgrade fixture. It tests rollback, private
+sockets and the installed gRPC runtime before uploading the asset set.
+
+Run Publish release on main with the tag matching the executable version,
+the successful Checks run ID for that commit, and release notes. The workflow
+verifies the artifact and each asset before publishing the image and the same
+files to GitHub Releases. It does not rebuild the packages.

@@ -31,6 +31,7 @@ mkdir -p "$work/deploy"
 install -m 0755 deploy/container-entrypoint.sh "$work/deploy/"
 bash scripts/ci/container-runtime.sh "$work/runtime"
 docker build -f deploy/Dockerfile --platform linux/amd64 -t "$image" \
+  --label "org.opencontainers.image.source=https://github.com/PapilioVPN/wireguard-node" \
   --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
   --label "org.opencontainers.image.version=$version" "$work" >&2
 test "$(docker run --rm --network none --entrypoint /usr/local/bin/wireguard-node "$image" -version)" = "$version"
