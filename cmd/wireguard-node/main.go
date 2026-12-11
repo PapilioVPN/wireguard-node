@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -18,9 +19,10 @@ import (
 	"google.golang.org/grpc"
 )
 
-const version = "0.1.0-dev"
+var version = "0.1.0-dev"
 
 func main() {
+	showVersion := flag.Bool("version", false, "print the Node version")
 	httpSocket := flag.String("socket", "", "private Unix HTTP socket")
 	grpcSocket := flag.String("grpc-socket", "", "private Unix gRPC socket")
 	peerSample := flag.Duration("peer-sample-interval", 10*time.Second, "interval for sampling native WireGuard peer counters")
@@ -28,6 +30,10 @@ func main() {
 	egressDevice := flag.String("egress-device", "", "bind probes to this device rather than the managed WireGuard interface")
 	egressTimeout := flag.Duration("egress-timeout", 5*time.Second, "timeout for the outbound HEAD probe")
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(version)
+		return
+	}
 	prober, err := probe.New(*egressURL, *egressDevice, *egressTimeout)
 	if err != nil {
 		log.Fatal(err)
