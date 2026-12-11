@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/PapilioVPN/wireguard-node/internal/config"
 	"github.com/PapilioVPN/wireguard-node/internal/execution"
@@ -56,16 +57,22 @@ type peerKernel interface {
 
 func applyRoster(kernel peerKernel, active *managed, desired config.PeerSet) (SyncResult, error) {
 	plan := peers.Sync(active.roster.Snapshot(), desired.Peers, active.config.PresharedKey)
+	retire := plan.Retire
 	if active.peerStateUnknown {
 		observed, err := kernel.ObservePeers(active.link)
 		if err != nil {
 			return SyncResult{}, errors.Join(ErrSyncRecovery, err)
 		}
+		active.peerLedger.Observe(time.Now(), observed, active.roster.Owner)
+		active.peerLedger.MarkAbsent(observed)
 		plan = peers.FromKernel(observed, desired.Peers, active.config.PresharedKey)
+	} else {
+		sampleRetiringPeers(kernel, active, retire)
 	}
 	if err := writePeers(kernel, active, plan); err != nil {
 		return SyncResult{}, err
 	}
+	retirePeers(active, retire, len(plan.Writes) != 0)
 	active.roster = peers.NewRoster(desired.Peers)
 	active.peerStateUnknown = false
 	return syncResult(plan, desired.Excluded), nil
@@ -94,10 +101,13 @@ func restorePeers(kernel peerKernel, active *managed) error {
 	if err != nil {
 		return err
 	}
+	active.peerLedger.Observe(time.Now(), observed, active.roster.Owner)
+	active.peerLedger.MarkAbsent(observed)
 	plan := peers.FromKernel(observed, active.roster.Snapshot(), active.config.PresharedKey)
 	if err := kernel.ApplyPeers(active.link, plan.Writes); err != nil {
 		return err
 	}
 	active.peerStateUnknown = false
+	active.nextPeerRead = time.Time{}
 	return nil
 }

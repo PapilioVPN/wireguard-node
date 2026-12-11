@@ -11,7 +11,13 @@ import (
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
+type Retire struct {
+	Key       wgtypes.Key
+	NextOwner string
+}
+
 type Plan struct {
+	Retire  []Retire
 	Writes  []wgtypes.PeerConfig
 	Added   uint32
 	Updated uint32
@@ -31,7 +37,11 @@ func Sync(previous, desired []config.ManagedPeer, psk *wgtypes.Key) Plan {
 	newKeys := byKey(desired)
 	var plan Plan
 	for _, old := range previous {
-		if _, exists := newKeys[old.Key]; !exists {
+		next, exists := newKeys[old.Key]
+		if old.ID != "" && (!exists || old.ID != next.ID) {
+			plan.Retire = append(plan.Retire, Retire{Key: old.Key, NextOwner: next.ID})
+		}
+		if !exists {
 			plan.Writes = append(plan.Writes, wgtypes.PeerConfig{PublicKey: old.Key, Remove: true})
 			plan.Removed++
 		}

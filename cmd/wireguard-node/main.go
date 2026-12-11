@@ -22,15 +22,16 @@ const version = "0.1.0-dev"
 func main() {
 	httpSocket := flag.String("socket", "", "private Unix HTTP socket")
 	grpcSocket := flag.String("grpc-socket", "", "private Unix gRPC socket")
+	peerSample := flag.Duration("peer-sample-interval", 10*time.Second, "interval for sampling native WireGuard peer counters")
 	flag.Parse()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	if err := serve(ctx, *httpSocket, *grpcSocket); err != nil {
+	if err := serve(ctx, *httpSocket, *grpcSocket, *peerSample); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func serve(ctx context.Context, httpPath, grpcPath string) error {
+func serve(ctx context.Context, httpPath, grpcPath string, peerSample time.Duration) error {
 	httpListener, err := listenPrivate(httpPath)
 	if err != nil {
 		return err
@@ -41,7 +42,7 @@ func serve(ctx context.Context, httpPath, grpcPath string) error {
 		return err
 	}
 	defer grpcListener.Close()
-	manager, err := lifecycle.New(version)
+	manager, err := lifecycle.New(version, peerSample)
 	if err != nil {
 		return err
 	}

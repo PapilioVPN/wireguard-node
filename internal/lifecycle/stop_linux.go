@@ -40,6 +40,7 @@ func (m *Manager) stopActive() error {
 		return err
 	}
 	m.active = nil
+	m.stopPeerSample()
 	m.setLease(0)
 	return nil
 }
@@ -52,6 +53,7 @@ func (m *Manager) Close() error {
 	}
 	m.closed = true
 	err := m.stopActive()
+	m.stopPeerSample()
 	m.setLease(0)
 	return errors.Join(err, m.kernel.Close())
 }

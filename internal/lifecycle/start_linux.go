@@ -25,10 +25,12 @@ type Manager struct {
 	toolsVersion string
 	closed       bool
 
-	lease    time.Duration
-	lastSeen time.Time
-	tick     *time.Timer
-	epoch    uint64
+	lease              time.Duration
+	lastSeen           time.Time
+	tick               *time.Timer
+	epoch              uint64
+	peerSampleInterval time.Duration
+	peerTimer          *time.Timer
 }
 
 type managed struct {
@@ -37,6 +39,9 @@ type managed struct {
 	roster           *peers.Roster
 	peerStateUnknown bool
 	traffic          stats.InterfaceWindow
+	peerLedger       stats.PeerLedger
+	nextPeerRead     time.Time
+	peerReadError    error
 }
 
 type Info struct {
@@ -54,14 +59,17 @@ type StartResult struct {
 	ExcludedPeers []string `json:"excluded_peers,omitempty"`
 }
 
-func New(version string) (*Manager, error) {
+func New(version string, peerSampleInterval time.Duration) (*Manager, error) {
+	if peerSampleInterval <= 0 {
+		return nil, errors.New("peer sample interval must be positive")
+	}
 	kernel, err := execution.Open()
 	if err != nil {
 		return nil, err
 	}
 	gate := make(chan struct{}, 1)
 	gate <- struct{}{}
-	return &Manager{gate: gate, kernel: kernel, version: version, toolsVersion: execution.ToolsVersion()}, nil
+	return &Manager{gate: gate, kernel: kernel, version: version, toolsVersion: execution.ToolsVersion(), peerSampleInterval: peerSampleInterval}, nil
 }
 
 func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResult, error) {
@@ -104,12 +112,14 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 		}
 	}
 	previousLease := m.lease
+	m.stopPeerSample()
 	m.setLease(0)
 	m.active = nil
 	link, err := m.kernel.Create(prepared, initial)
 	if err == nil {
 		m.active = &managed{link: link, config: prepared, roster: peers.NewRoster(initial.Peers)}
 		m.setLease(newLease)
+		m.schedulePeerSample(m.active)
 		return StartResult{Info: m.describe(true), ExcludedPeers: initial.Excluded}, nil
 	}
 	if prior == nil || prior.link.Name == prepared.Name && errors.Is(err, execution.ErrOccupied) {
@@ -119,10 +129,9 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 	if restoreErr != nil {
 		return StartResult{}, errors.Join(ErrRecovery, err, restoreErr)
 	}
-	prior.link = restored
-	prior.traffic = stats.InterfaceWindow{}
-	m.active = prior
+	m.active = &managed{link: restored, config: prior.config, roster: prior.roster}
 	m.setLease(previousLease)
+	m.schedulePeerSample(m.active)
 	return StartResult{}, errors.Join(ErrApply, err)
 }
 

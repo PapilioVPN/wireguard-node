@@ -20,6 +20,8 @@ func ErrorCode(err error) string {
 		return "peer_state_unknown"
 	case errors.Is(err, ErrSync):
 		return "peer_sync_failed"
+	case errors.Is(err, ErrPeerStats):
+		return "peer_sample_failed"
 	case errors.Is(err, ErrLinkUnavailable):
 		return "interface_not_started"
 	case errors.Is(err, ErrStop):

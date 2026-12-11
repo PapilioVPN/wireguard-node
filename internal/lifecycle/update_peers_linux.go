@@ -30,9 +30,11 @@ func (m *Manager) UpdatePeers(ctx context.Context, id string, changes []config.P
 	if err != nil {
 		return SyncResult{}, err
 	}
+	sampleRetiringPeers(m.kernel, active, plan.Retire)
 	if err := writePeers(m.kernel, active, plan.Plan); err != nil {
 		return SyncResult{}, err
 	}
+	retirePeers(active, plan.Retire, len(plan.Writes) != 0)
 	active.roster.Commit(plan)
 	return syncResult(plan.Plan, plan.Excluded), nil
 }

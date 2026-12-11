@@ -114,3 +114,12 @@ func (r *Roster) add(p config.ManagedPeer) {
 		r.byPrefix[prefix] = p.ID
 	}
 }
+
+func (r *Roster) Len() int { return len(r.byID) }
+
+func (r *Roster) Owner(key wgtypes.Key) string { return r.byKey[key] }
+
+func (r *Roster) Key(id string) (wgtypes.Key, bool) {
+	p, exists := r.byID[id]
+	return p.Key, exists
+}
