@@ -16,3 +16,34 @@ unsigned underflow.
 
 HTTP uses the JSON flag **reset**. Protobuf uses the field
 **reset_baseline**. The Go client supplies the same Boolean to both.
+
+# Peer traffic and activity
+
+The Go Bridge uses `client.PeerTraffic(ctx, executionID, peerID, reset)`
+and `client.PeerActivity(ctx, executionID, peerID)` over either private
+transport. The corresponding wire operations are **POST /v1/stats/peers**
+and **GetPeerTraffic**, and **POST /v1/stats/peers/activity** and
+**GetPeerActivity**.
+
+Peer traffic uses sampled native WireGuard bytes (TX for uplink and RX
+for downlink), not interface totals or application payload bytes. The
+first peer sample includes bytes already counted by the kernel for that
+peer. A reset returns the pending bytes before consuming them. It does
+not change kernel counters, other peers' baselines, or online status.
+An empty peer ID requests all unconsumed usage, including rows marked
+`retired` for keys that were removed, replaced, or moved to another ID.
+A named lookup only returns the current identity. Use an aggregate
+read-and-reset periodically to consume retired rows.
+
+Both operations share a device sample, refreshed every 10 seconds by
+default. The interval is configurable with `-peer-sample-interval`.
+Activity reports the last observed endpoint IP and timestamps as Unix
+seconds (zero if unavailable). It is online when sampled bytes have
+increased within the last 45 seconds. Handshake time is reported
+separately and does not suppress new bytes. A missing peer is offline
+with no endpoint. Results and counter baselines are local to the current
+execution and are discarded on Stop or replacement. Pending bytes are
+held in memory, not replayed after a daemon restart. Before a managed
+peer is removed or transferred, the Node takes a final best-effort
+sample. It cannot account for traffic that was never sampled or that
+arrived after that read and before the kernel acknowledged the change.
