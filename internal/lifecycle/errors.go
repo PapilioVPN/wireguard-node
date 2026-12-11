@@ -1,0 +1,30 @@
+package lifecycle
+
+import (
+	"context"
+	"errors"
+
+	"github.com/PapilioVPN/wireguard-node/internal/config"
+	"github.com/PapilioVPN/wireguard-node/internal/execution"
+)
+
+func ErrorCode(err error) string {
+	switch {
+	case errors.Is(err, config.ErrInvalid):
+		return "invalid_config"
+	case errors.Is(err, ErrRecovery):
+		return "recovery_failed"
+	case errors.Is(err, execution.ErrOccupied):
+		return "interface_occupied"
+	case errors.Is(err, ErrClosed):
+		return "node_closed"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline_exceeded"
+	case errors.Is(err, ErrApply):
+		return "start_failed"
+	default:
+		return "native_error"
+	}
+}

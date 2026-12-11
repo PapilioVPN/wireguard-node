@@ -1,0 +1,180 @@
+package lifecycle
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/PapilioVPN/wireguard-node/internal/config"
+	"github.com/PapilioVPN/wireguard-node/internal/execution"
+)
+
+var (
+	ErrClosed   = errors.New("node_closed")
+	ErrApply    = errors.New("start_failed")
+	ErrRecovery = errors.New("recovery_failed")
+)
+
+type Manager struct {
+	gate    chan struct{}
+	kernel  *execution.Kernel
+	active  *managed
+	version string
+	closed  bool
+
+	lease    time.Duration
+	lastSeen time.Time
+	tick     *time.Timer
+	epoch    uint64
+}
+
+type managed struct {
+	link    execution.Link
+	config  config.Link
+	initial config.InitialPeers
+}
+
+type Info struct {
+	Started     bool   `json:"started"`
+	NodeVersion string `json:"node_version"`
+	ExecutionID string `json:"execution_id,omitempty"`
+	Interface   string `json:"interface_name,omitempty"`
+	Index       int    `json:"interface_index,omitempty"`
+}
+
+type StartResult struct {
+	Info
+	Attached      bool     `json:"attached"`
+	ExcludedPeers []string `json:"excluded_peers,omitempty"`
+}
+
+func New(version string) (*Manager, error) {
+	kernel, err := execution.Open()
+	if err != nil {
+		return nil, err
+	}
+	gate := make(chan struct{}, 1)
+	gate <- struct{}{}
+	return &Manager{gate: gate, kernel: kernel, version: version}, nil
+}
+
+func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResult, error) {
+	if err := m.admit(ctx); err != nil {
+		return StartResult{}, err
+	}
+	defer m.release()
+	// After admission, individual native changes are not canceled by a
+	// disconnected caller. The operation must finish or clean up.
+	m.touch()
+	defer m.touch()
+	prepared, err := config.PrepareLink(req.Config)
+	if err != nil {
+		return StartResult{}, err
+	}
+	newLease := time.Duration(req.KeepAliveSeconds) * time.Second
+	prior := m.active
+	if prior != nil && prior.config.Equal(prepared) {
+		healthy, err := m.kernel.Healthy(prior.link)
+		if err != nil {
+			return StartResult{}, errors.Join(ErrApply, err)
+		}
+		if healthy {
+			m.setLease(newLease)
+			return StartResult{Info: m.describe(true), Attached: true}, nil
+		}
+	}
+	initial, err := config.PreparePeers(prepared, req.Peers)
+	if err != nil {
+		return StartResult{}, err
+	}
+	if prior != nil {
+		if prior.link.Name != prepared.Name {
+			if err := m.kernel.Available(prepared.Name); err != nil {
+				return StartResult{}, errors.Join(ErrApply, err)
+			}
+		}
+		if err := m.kernel.Remove(prior.link); err != nil {
+			return StartResult{}, errors.Join(ErrApply, err)
+		}
+	}
+	previousLease := m.lease
+	m.setLease(0)
+	m.active = nil
+	link, err := m.kernel.Create(prepared, initial)
+	if err == nil {
+		m.active = &managed{link: link, config: prepared, initial: initial}
+		m.setLease(newLease)
+		return StartResult{Info: m.describe(true), ExcludedPeers: initial.Excluded}, nil
+	}
+	if prior == nil || prior.link.Name == prepared.Name && errors.Is(err, execution.ErrOccupied) {
+		return StartResult{}, errors.Join(ErrApply, err)
+	}
+	restored, restoreErr := m.kernel.Create(prior.config, prior.initial)
+	if restoreErr != nil {
+		return StartResult{}, errors.Join(ErrRecovery, err, restoreErr)
+	}
+	prior.link = restored
+	m.active = prior
+	m.setLease(previousLease)
+	return StartResult{}, errors.Join(ErrApply, err)
+}
+
+func (m *Manager) Info(ctx context.Context) (Info, error) {
+	if err := m.admit(ctx); err != nil {
+		return Info{}, err
+	}
+	defer m.release()
+	m.touch()
+	if m.active == nil {
+		return m.describe(false), nil
+	}
+	healthy, err := m.kernel.Healthy(m.active.link)
+	if err != nil {
+		return Info{}, err
+	}
+	return m.describe(healthy), nil
+}
+
+func (m *Manager) describe(started bool) Info {
+	out := Info{Started: started, NodeVersion: m.version}
+	if m.active != nil {
+		l := m.active.link
+		out.ExecutionID, out.Interface, out.Index = l.ID, l.Name, l.Index
+	}
+	return out
+}
+
+func (m *Manager) admit(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-m.gate:
+	}
+	if err := ctx.Err(); err != nil {
+		m.release()
+		return err
+	}
+	if m.closed {
+		m.release()
+		return ErrClosed
+	}
+	return nil
+}
+
+func (m *Manager) release() { m.gate <- struct{}{} }
+
+func (m *Manager) Close() error {
+	<-m.gate
+	defer m.release()
+	if m.closed {
+		return nil
+	}
+	m.closed = true
+	m.setLease(0)
+	var err error
+	if m.active != nil {
+		err = m.kernel.Remove(m.active.link)
+		m.active = nil
+	}
+	return errors.Join(err, m.kernel.Close())
+}

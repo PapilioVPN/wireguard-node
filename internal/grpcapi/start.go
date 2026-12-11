@@ -1,0 +1,111 @@
+package grpcapi
+
+import (
+	"context"
+	"math"
+	"net/netip"
+
+	"github.com/PapilioVPN/wireguard-node/internal/config"
+	"github.com/PapilioVPN/wireguard-node/internal/grpcapi/nodev1"
+	"github.com/PapilioVPN/wireguard-node/internal/lifecycle"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+type service struct {
+	nodev1.UnimplementedNodeServer
+	manager *lifecycle.Manager
+}
+
+func New(manager *lifecycle.Manager) *grpc.Server {
+	server := grpc.NewServer(grpc.MaxRecvMsgSize(4 << 20))
+	nodev1.RegisterNodeServer(server, service{manager: manager})
+	return server
+}
+
+func (s service) Start(ctx context.Context, wire *nodev1.StartRequest) (*nodev1.StartResult, error) {
+	req, err := decode(wire)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	out, err := s.manager.Start(ctx, req)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	return &nodev1.StartResult{Info: info(out.Info), Attached: out.Attached, ExcludedPeers: out.ExcludedPeers}, nil
+}
+
+func (s service) GetInfo(ctx context.Context, _ *nodev1.Empty) (*nodev1.Info, error) {
+	out, err := s.manager.Info(ctx)
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	return info(out), nil
+}
+
+func decode(req *nodev1.StartRequest) (config.StartRequest, error) {
+	base := req.GetConfig()
+	if base == nil || base.GetListenPort() > math.MaxUint16 || base.GetMtu() > math.MaxUint16 ||
+		len(base.GetAddresses()) > config.MaxAddresses || len(req.GetPeers()) > config.MaxPeers {
+		return config.StartRequest{}, config.ErrInvalid
+	}
+	addresses, err := prefixes(base.GetAddresses())
+	if err != nil {
+		return config.StartRequest{}, err
+	}
+	var mtu *uint16
+	if base.Mtu != nil {
+		value := uint16(base.GetMtu())
+		mtu = &value
+	}
+	out := config.StartRequest{KeepAliveSeconds: req.GetKeepAliveSeconds(),
+		Peers: make([]config.Peer, 0, len(req.GetPeers())), Config: config.Interface{
+			Name: base.GetInterfaceName(), PrivateKey: base.GetPrivateKey(), PresharedKey: base.GetPresharedKey(),
+			ListenPort: uint16(base.GetListenPort()), MTU: mtu, Addresses: addresses,
+		}}
+	for _, p := range req.GetPeers() {
+		if len(p.GetAllowedIps()) > config.MaxPeerIPs {
+			return config.StartRequest{}, config.ErrInvalid
+		}
+		allowed, err := prefixes(p.GetAllowedIps())
+		if err != nil {
+			return config.StartRequest{}, err
+		}
+		out.Peers = append(out.Peers, config.Peer{ID: p.GetId(), PublicKey: p.GetPublicKey(), AllowedIPs: allowed})
+	}
+	return out, nil
+}
+
+func prefixes(values []string) ([]netip.Prefix, error) {
+	out := make([]netip.Prefix, 0, len(values))
+	for _, v := range values {
+		prefix, err := netip.ParsePrefix(v)
+		if err != nil {
+			return nil, config.ErrInvalid
+		}
+		out = append(out, prefix)
+	}
+	return out, nil
+}
+
+func info(item lifecycle.Info) *nodev1.Info {
+	return &nodev1.Info{Started: item.Started, NodeVersion: item.NodeVersion, ExecutionId: item.ExecutionID,
+		InterfaceName: item.Interface, InterfaceIndex: int32(item.Index)}
+}
+
+func rpcError(err error) error {
+	reason := lifecycle.ErrorCode(err)
+	code := codes.Unavailable
+	switch reason {
+	case "invalid_config":
+		code = codes.InvalidArgument
+	case "interface_occupied":
+		code = codes.AlreadyExists
+	case "canceled":
+		code = codes.Canceled
+	case "deadline_exceeded":
+		code = codes.DeadlineExceeded
+	}
+	return status.Error(code, reason)
+}

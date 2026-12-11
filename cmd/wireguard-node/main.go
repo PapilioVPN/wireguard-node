@@ -1,0 +1,89 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/PapilioVPN/wireguard-node/internal/grpcapi"
+	"github.com/PapilioVPN/wireguard-node/internal/httpapi"
+	"github.com/PapilioVPN/wireguard-node/internal/lifecycle"
+	"google.golang.org/grpc"
+)
+
+const version = "0.1.0-dev"
+
+func main() {
+	httpSocket := flag.String("socket", "", "private Unix HTTP socket")
+	grpcSocket := flag.String("grpc-socket", "", "private Unix gRPC socket")
+	flag.Parse()
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	if err := serve(ctx, *httpSocket, *grpcSocket); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func serve(ctx context.Context, httpPath, grpcPath string) error {
+	httpListener, err := listenPrivate(httpPath)
+	if err != nil {
+		return err
+	}
+	defer httpListener.Close()
+	grpcListener, err := listenPrivate(grpcPath)
+	if err != nil {
+		return err
+	}
+	defer grpcListener.Close()
+	manager, err := lifecycle.New(version)
+	if err != nil {
+		return err
+	}
+	httpServer := &http.Server{Handler: httpapi.Handler(manager), ReadHeaderTimeout: 3 * time.Second,
+		ReadTimeout: 15 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
+	rpc := grpcapi.New(manager)
+	done := make(chan error, 2)
+	go func() { done <- httpServer.Serve(httpListener) }()
+	go func() { done <- rpc.Serve(grpcListener) }()
+	left := 2
+	var result error
+	select {
+	case err := <-done:
+		result = listenerError(err)
+		left--
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	rpcDone := make(chan struct{})
+	go func() {
+		rpc.GracefulStop()
+		close(rpcDone)
+	}()
+	if err := httpServer.Shutdown(shutdown); err != nil {
+		result = errors.Join(result, err, httpServer.Close())
+	}
+	select {
+	case <-rpcDone:
+	case <-shutdown.Done():
+		rpc.Stop()
+		<-rpcDone
+	}
+	for range left {
+		result = errors.Join(result, listenerError(<-done))
+	}
+	return errors.Join(result, manager.Close())
+}
+
+func listenerError(err error) error {
+	if errors.Is(err, http.ErrServerClosed) || errors.Is(err, grpc.ErrServerStopped) {
+		return nil
+	}
+	return err
+}
