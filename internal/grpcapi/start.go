@@ -122,7 +122,7 @@ func rpcError(err error) error {
 	switch reason {
 	case "invalid_config":
 		code = codes.InvalidArgument
-	case "stale_execution", "interface_not_started", "egress_probe_disabled", "ipv4_forwarding_disabled":
+	case "stale_execution", "interface_not_started", "egress_probe_disabled", "ipv4_forwarding_disabled", "peer_traffic_drain_required":
 		code = codes.FailedPrecondition
 	case "interface_occupied", "routing_conflict":
 		code = codes.AlreadyExists

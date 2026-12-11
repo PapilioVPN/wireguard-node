@@ -34,6 +34,7 @@ func Handler(manager *lifecycle.Manager) http.Handler {
 	h.HandleFunc("POST /v1/peers/update/chunks", func(w http.ResponseWriter, r *http.Request) { updatePeersChunked(manager, w, r) })
 	h.HandleFunc("POST /v1/stats/interface", func(w http.ResponseWriter, r *http.Request) { interfaceTraffic(manager, w, r) })
 	h.HandleFunc("POST /v1/stats/peers", func(w http.ResponseWriter, r *http.Request) { peerTraffic(manager, w, r) })
+	h.HandleFunc("POST /v1/stats/peers/drain", func(w http.ResponseWriter, r *http.Request) { drainPeerTraffic(manager, w, r) })
 	h.HandleFunc("POST /v1/stats/peers/activity", func(w http.ResponseWriter, r *http.Request) { peerActivity(manager, w, r) })
 	h.HandleFunc("POST /v1/stats/runtime", func(w http.ResponseWriter, r *http.Request) { runtimeStats(manager, w, r) })
 	h.HandleFunc("GET /v1/logs", func(w http.ResponseWriter, r *http.Request) { streamLogs(manager, w, r) })
@@ -58,7 +59,7 @@ func respond(w http.ResponseWriter, result any, err error) {
 	switch code {
 	case "invalid_config":
 		status = http.StatusBadRequest
-	case "interface_occupied", "stale_execution", "routing_conflict", "ipv4_forwarding_disabled":
+	case "interface_occupied", "stale_execution", "routing_conflict", "ipv4_forwarding_disabled", "peer_traffic_drain_required":
 		status = http.StatusConflict
 	case "egress_probe_busy":
 		status = http.StatusTooManyRequests

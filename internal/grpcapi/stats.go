@@ -20,12 +20,24 @@ func (s service) GetPeerTraffic(ctx context.Context, req *nodev1.PeerTrafficRequ
 	if err != nil {
 		return nil, rpcError(err)
 	}
+	return &nodev1.PeerTrafficResult{Rows: encodeUsage(usage)}, nil
+}
+
+func (s service) DrainPeerTraffic(ctx context.Context, req *nodev1.PeerTrafficDrainRequest) (*nodev1.PeerTrafficDrainResult, error) {
+	out, err := s.manager.DrainPeerTraffic(ctx, req.GetExecutionId(), req.GetLimit())
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	return &nodev1.PeerTrafficDrainResult{Rows: encodeUsage(out.Rows), More: out.More}, nil
+}
+
+func encodeUsage(usage []stats.PeerUsage) []*nodev1.PeerUsage {
 	rows := make([]*nodev1.PeerUsage, 0, len(usage))
 	for _, u := range usage {
 		rows = append(rows, &nodev1.PeerUsage{Id: u.ID, PublicKey: u.PublicKey, Retired: u.Retired,
 			Traffic: &nodev1.Traffic{UplinkBytes: u.Traffic.UplinkBytes, DownlinkBytes: u.Traffic.DownlinkBytes}})
 	}
-	return &nodev1.PeerTrafficResult{Rows: rows}, nil
+	return rows
 }
 
 func (s service) GetPeerActivity(ctx context.Context, req *nodev1.PeerActivityRequest) (*nodev1.PeerActivityResult, error) {

@@ -47,3 +47,24 @@ held in memory, not replayed after a daemon restart. Before a managed
 peer is removed or transferred, the Node takes a final best-effort
 sample. It cannot account for traffic that was never sampled or that
 arrived after that read and before the kernel acknowledged the change.
+
+## Bounded peer traffic drain
+
+A whole-peer read or read-and-reset is limited to a result that fits both
+management transports. If it would exceed the safe response budget, it
+returns `peer_traffic_drain_required` without resetting any counters.
+A named per-peer read is unaffected.
+
+Use `client.DrainPeerTraffic(ctx, executionID, limit)` when collecting a
+large backlog. HTTP uses `POST /v1/stats/peers/drain` with `execution_id`
+and `limit`. gRPC uses `DrainPeerTraffic`. The default limit is 128 and
+the maximum is 256. Each call returns and consumes exactly the rows in
+that batch, prioritizing identities with pending archived usage. `More`
+indicates that additional rows were available when that batch was selected.
+The next call sees any new traffic too. This is not a stable snapshot
+across batches and does not change native WireGuard counters.
+
+As for a read-and-reset, an interrupted request has no replay token. Do
+not automatically retry an ambiguous response as though it would return
+the same counters. Draining regularly is still the caller's responsibility;
+unconsumed retired rows remain in memory until drained or execution ends.
