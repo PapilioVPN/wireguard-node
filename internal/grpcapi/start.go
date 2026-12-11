@@ -118,10 +118,12 @@ func rpcError(err error) error {
 	switch reason {
 	case "invalid_config":
 		code = codes.InvalidArgument
-	case "stale_execution", "interface_not_started":
+	case "stale_execution", "interface_not_started", "egress_probe_disabled":
 		code = codes.FailedPrecondition
 	case "interface_occupied":
 		code = codes.AlreadyExists
+	case "egress_probe_busy":
+		code = codes.ResourceExhausted
 	case "canceled":
 		code = codes.Canceled
 	case "deadline_exceeded":

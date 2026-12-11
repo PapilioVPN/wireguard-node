@@ -37,6 +37,7 @@ func Handler(manager *lifecycle.Manager) http.Handler {
 	h.HandleFunc("POST /v1/stats/peers/activity", func(w http.ResponseWriter, r *http.Request) { peerActivity(manager, w, r) })
 	h.HandleFunc("POST /v1/stats/runtime", func(w http.ResponseWriter, r *http.Request) { runtimeStats(manager, w, r) })
 	h.HandleFunc("GET /v1/logs", func(w http.ResponseWriter, r *http.Request) { streamLogs(manager, w, r) })
+	h.HandleFunc("POST /v1/egress/probe", func(w http.ResponseWriter, r *http.Request) { probeEgress(manager, w, r) })
 	return h
 }
 
@@ -56,6 +57,8 @@ func respond(w http.ResponseWriter, result any, err error) {
 		status = http.StatusBadRequest
 	case "interface_occupied", "stale_execution":
 		status = http.StatusConflict
+	case "egress_probe_busy":
+		status = http.StatusTooManyRequests
 	case "canceled", "deadline_exceeded":
 		status = http.StatusRequestTimeout
 	}
