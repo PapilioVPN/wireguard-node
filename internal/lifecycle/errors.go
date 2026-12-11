@@ -7,6 +7,7 @@ import (
 	"github.com/PapilioVPN/wireguard-node/internal/config"
 	"github.com/PapilioVPN/wireguard-node/internal/execution"
 	"github.com/PapilioVPN/wireguard-node/internal/probe"
+	"github.com/PapilioVPN/wireguard-node/internal/routing"
 )
 
 func ErrorCode(err error) string {
@@ -19,6 +20,12 @@ func ErrorCode(err error) string {
 		return "invalid_config"
 	case errors.Is(err, ErrRecovery):
 		return "recovery_failed"
+	case errors.Is(err, routing.ErrConflict):
+		return "routing_conflict"
+	case errors.Is(err, routing.ErrForwarding):
+		return "ipv4_forwarding_disabled"
+	case errors.Is(err, routing.ErrApply):
+		return "routing_failed"
 	case errors.Is(err, execution.ErrOccupied):
 		return "interface_occupied"
 	case errors.Is(err, ErrSyncRecovery):

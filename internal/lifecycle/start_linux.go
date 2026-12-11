@@ -23,6 +23,7 @@ type Manager struct {
 	gate         chan struct{}
 	kernel       *execution.Kernel
 	active       *managed
+	pending      execution.Link
 	version      string
 	toolsVersion string
 	closed       bool
@@ -49,15 +50,17 @@ type managed struct {
 	startedAt        time.Time
 	logs             logstream.Buffer
 	egress           *probe.Target
+	routing          *config.Routing
 }
 
 type Info struct {
-	Started               bool   `json:"started"`
-	NodeVersion           string `json:"node_version"`
-	WireGuardToolsVersion string `json:"wireguard_tools_version,omitempty"`
-	ExecutionID           string `json:"execution_id,omitempty"`
-	Interface             string `json:"interface_name,omitempty"`
-	Index                 int    `json:"interface_index,omitempty"`
+	Started               bool            `json:"started"`
+	NodeVersion           string          `json:"node_version"`
+	WireGuardToolsVersion string          `json:"wireguard_tools_version,omitempty"`
+	ExecutionID           string          `json:"execution_id,omitempty"`
+	Interface             string          `json:"interface_name,omitempty"`
+	Index                 int             `json:"interface_index,omitempty"`
+	Routing               *config.Routing `json:"routing,omitempty"`
 }
 
 type StartResult struct {
@@ -92,10 +95,20 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 	if err != nil {
 		return StartResult{}, err
 	}
+	routeConfig, err := config.PrepareRouting(req.Routing, prepared.Name)
+	if err != nil {
+		return StartResult{}, err
+	}
+	if err := m.clearPending(); err != nil {
+		return StartResult{}, errors.Join(ErrRecovery, err)
+	}
 	newLease := time.Duration(req.KeepAliveSeconds) * time.Second
 	prior := m.active
-	if prior != nil && prior.config.Equal(prepared) {
+	if prior != nil && prior.config.Equal(prepared) && prior.routing.Equal(routeConfig) {
 		healthy, err := m.kernel.Healthy(prior.link)
+		if err == nil && healthy {
+			healthy, err = prior.link.RoutingHealthy()
+		}
 		if err != nil {
 			return StartResult{}, errors.Join(ErrApply, err)
 		}
@@ -107,6 +120,14 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 	initial, err := config.PreparePeers(prepared, req.Peers)
 	if err != nil {
 		return StartResult{}, err
+	}
+	var previous execution.Link
+	if prior != nil {
+		previous = prior.link
+	}
+	plan, err := m.kernel.PrepareRouting(routeConfig, prepared.Name, previous)
+	if err != nil {
+		return StartResult{}, errors.Join(ErrApply, err)
 	}
 	if prior != nil {
 		if prior.link.Name != prepared.Name {
@@ -125,27 +146,36 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 	m.stopPeerSample()
 	m.setLease(0)
 	m.active = nil
-	link, err := m.kernel.Create(prepared, initial)
+	link, err := m.kernel.Create(prepared, initial, plan)
 	if err == nil {
-		m.activate(link, prepared, peers.NewRoster(initial.Peers), newLease)
+		m.activate(link, prepared, routeConfig, peers.NewRoster(initial.Peers), newLease)
 		m.active.log("Info", "WireGuard interface "+link.Name+" initialized successfully")
 		return StartResult{Info: m.describe(true), ExcludedPeers: initial.Excluded}, nil
+	}
+	if link.ID != "" {
+		m.pending = link
+		return StartResult{}, errors.Join(ErrRecovery, err)
 	}
 	if prior == nil || prior.link.Name == prepared.Name && errors.Is(err, execution.ErrOccupied) {
 		return StartResult{}, errors.Join(ErrApply, err)
 	}
-	restored, restoreErr := m.kernel.Create(prior.config, config.PeerSet{Peers: prior.roster.Snapshot()})
+	restorePlan, restoreErr := m.kernel.PrepareRouting(prior.routing, prior.link.Name, execution.Link{})
 	if restoreErr != nil {
 		return StartResult{}, errors.Join(ErrRecovery, err, restoreErr)
 	}
-	m.activate(restored, prior.config, prior.roster, previousLease)
+	restored, restoreErr := m.kernel.Create(prior.config, config.PeerSet{Peers: prior.roster.Snapshot()}, restorePlan)
+	if restoreErr != nil {
+		m.pending = restored
+		return StartResult{}, errors.Join(ErrRecovery, err, restoreErr)
+	}
+	m.activate(restored, prior.config, prior.routing, prior.roster, previousLease)
 	m.active.log("Warning", "WireGuard interface "+restored.Name+" restored after a failed replacement")
 	return StartResult{}, errors.Join(ErrApply, err)
 }
 
-func (m *Manager) activate(link execution.Link, cfg config.Link, roster *peers.Roster, lease time.Duration) {
+func (m *Manager) activate(link execution.Link, cfg config.Link, routeConfig *config.Routing, roster *peers.Roster, lease time.Duration) {
 	m.active = &managed{
-		link: link, config: cfg, roster: roster, startedAt: time.Now(), egress: m.prober.ForLink(link.Name, link.Index),
+		link: link, config: cfg, routing: routeConfig, roster: roster, startedAt: time.Now(), egress: m.prober.ForLink(link.Name, link.Index),
 	}
 	m.setLease(lease)
 	m.schedulePeerSample(m.active)
@@ -173,6 +203,7 @@ func (m *Manager) describe(started bool) Info {
 		l := m.active.link
 		out.ExecutionID, out.Interface, out.Index = l.ID, l.Name, l.Index
 		out.WireGuardToolsVersion = m.toolsVersion
+		out.Routing = l.Routing()
 	}
 	return out
 }

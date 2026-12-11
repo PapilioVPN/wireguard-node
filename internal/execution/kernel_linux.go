@@ -11,6 +11,7 @@ import (
 
 	"github.com/PapilioVPN/wireguard-node/internal/config"
 	"github.com/PapilioVPN/wireguard-node/internal/peers"
+	"github.com/PapilioVPN/wireguard-node/internal/routing"
 	"github.com/vishvananda/netlink"
 	"golang.zx2c4.com/wireguard/wgctrl"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
@@ -24,9 +25,10 @@ type Kernel struct {
 }
 
 type Link struct {
-	ID    string
-	Name  string
-	Index int
+	ID     string
+	Name   string
+	Index  int
+	routes *routing.Resources
 }
 
 func Open() (*Kernel, error) {
@@ -53,7 +55,7 @@ func (k *Kernel) Close() error {
 
 func (l Link) alias() string { return "papiliovpn.wg." + l.ID }
 
-func (k *Kernel) Create(cfg config.Link, initial config.PeerSet) (Link, error) {
+func (k *Kernel) Create(cfg config.Link, initial config.PeerSet, plan *routing.Plan) (Link, error) {
 	var token [16]byte
 	rand.Read(token[:])
 	link := &netlink.Wireguard{LinkAttrs: netlink.LinkAttrs{Name: cfg.Name, MTU: cfg.MTU}}
@@ -74,22 +76,31 @@ func (k *Kernel) Create(cfg config.Link, initial config.PeerSet) (Link, error) {
 	port := cfg.ListenPort
 	native := wgtypes.Config{PrivateKey: &cfg.PrivateKey, ListenPort: &port, Peers: peers.Startup(initial.Peers, cfg.PresharedKey)}
 	if err := k.wg.ConfigureDevice(cfg.Name, native); err != nil {
-		return Link{}, k.failed(identity, "configure WireGuard", err)
+		return k.failed(identity, "configure WireGuard", err)
 	}
 	for _, prefix := range cfg.Addresses {
 		addr := config.IPNet(prefix)
 		if err := k.links.AddrAdd(link, &netlink.Addr{IPNet: &addr}); err != nil {
-			return Link{}, k.failed(identity, "assign interface address", err)
+			return k.failed(identity, "assign interface address", err)
 		}
 	}
+	resources, err := plan.Apply(identity.Name, identity.Index, identity.ID)
+	identity.routes = resources
+	if err != nil {
+		return k.failed(identity, "install WireGuard routing", err)
+	}
 	if err := k.links.LinkSetUp(link); err != nil {
-		return Link{}, k.failed(identity, "bring interface up", err)
+		return k.failed(identity, "bring interface up", err)
 	}
 	return identity, nil
 }
 
-func (k *Kernel) failed(link Link, action string, err error) error {
-	return errors.Join(fmt.Errorf("%s: %w", action, err), k.Remove(link))
+func (k *Kernel) failed(link Link, action string, err error) (Link, error) {
+	err = fmt.Errorf("%s: %w", action, err)
+	if cleanup := k.Remove(link); cleanup != nil {
+		return link, errors.Join(err, fmt.Errorf("clean up failed start: %w", cleanup))
+	}
+	return Link{}, err
 }
 
 func (k *Kernel) Healthy(id Link) (bool, error) {
@@ -113,6 +124,9 @@ func (k *Kernel) Available(name string) error {
 }
 
 func (k *Kernel) Remove(id Link) error {
+	if err := id.routes.Remove(); err != nil {
+		return fmt.Errorf("remove WireGuard routing: %w", err)
+	}
 	native, err := k.owned(id)
 	if err != nil || native == nil {
 		return err

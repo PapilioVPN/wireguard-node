@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/PapilioVPN/wireguard-node/internal/config"
+	"github.com/PapilioVPN/wireguard-node/internal/execution"
 )
 
 var (
@@ -34,7 +35,7 @@ func (m *Manager) Stop(ctx context.Context, id string) error {
 // removal clears the execution and cancels its lease.
 func (m *Manager) stopActive() error {
 	if m.active == nil {
-		return nil
+		return m.clearPending()
 	}
 	if err := m.kernel.Remove(m.active.link); err != nil {
 		m.active.log("Error", "wireguard shutdown failed")
@@ -56,13 +57,24 @@ func (m *Manager) Close() error {
 	}
 	m.closed = true
 	err := m.stopActive()
-	if err != nil {
+	if err != nil && m.active != nil {
 		m.active.egress.Close()
 		m.active.finishLog("Error", "WireGuard Node closed with an interface cleanup failure")
 	}
 	m.stopPeerSample()
 	m.setLease(0)
 	return errors.Join(err, m.kernel.Close())
+}
+
+func (m *Manager) clearPending() error {
+	if m.pending.ID == "" {
+		return nil
+	}
+	if err := m.kernel.Remove(m.pending); err != nil {
+		return err
+	}
+	m.pending = execution.Link{}
+	return nil
 }
 
 func validID(id string) bool {

@@ -19,6 +19,7 @@ type StartRequest struct {
 	Config           Interface `json:"config"`
 	Peers            []Peer    `json:"peers,omitempty"`
 	KeepAliveSeconds uint32    `json:"keep_alive_seconds,omitempty"`
+	Routing          *Routing  `json:"routing,omitempty"`
 }
 
 type Interface struct {

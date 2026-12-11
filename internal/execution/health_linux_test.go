@@ -36,7 +36,7 @@ func BenchmarkAttachHealth(b *testing.B) {
 				addr := netip.PrefixFrom(netip.AddrFrom4([4]byte{10, 4, byte(i >> 8), byte(i)}), 32)
 				initial.Peers[i] = config.ManagedPeer{Key: p.PublicKey(), Prefixes: []netip.Prefix{addr}}
 			}
-			id, err := k.Create(link, initial)
+			id, err := k.Create(link, initial, nil)
 			if err != nil {
 				b.Fatal(err)
 			}
