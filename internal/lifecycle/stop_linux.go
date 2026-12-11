@@ -37,8 +37,10 @@ func (m *Manager) stopActive() error {
 		return nil
 	}
 	if err := m.kernel.Remove(m.active.link); err != nil {
+		m.active.log("Error", "wireguard shutdown failed")
 		return err
 	}
+	m.active.finishLog("Info", "wireguard shutdown complete")
 	m.active = nil
 	m.stopPeerSample()
 	m.setLease(0)
@@ -53,6 +55,9 @@ func (m *Manager) Close() error {
 	}
 	m.closed = true
 	err := m.stopActive()
+	if err != nil {
+		m.active.finishLog("Error", "WireGuard Node closed with an interface cleanup failure")
+	}
 	m.stopPeerSample()
 	m.setLease(0)
 	return errors.Join(err, m.kernel.Close())

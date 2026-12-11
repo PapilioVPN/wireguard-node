@@ -7,6 +7,7 @@ import (
 
 	"github.com/PapilioVPN/wireguard-node/internal/config"
 	"github.com/PapilioVPN/wireguard-node/internal/execution"
+	"github.com/PapilioVPN/wireguard-node/internal/logstream"
 	"github.com/PapilioVPN/wireguard-node/internal/peers"
 	"github.com/PapilioVPN/wireguard-node/internal/stats"
 )
@@ -44,6 +45,7 @@ type managed struct {
 	nextPeerRead     time.Time
 	peerReadError    error
 	startedAt        time.Time
+	logs             logstream.Buffer
 }
 
 type Info struct {
@@ -110,8 +112,10 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 			}
 		}
 		if err := m.kernel.Remove(prior.link); err != nil {
+			prior.log("Error", "could not remove WireGuard interface for replacement")
 			return StartResult{}, errors.Join(ErrApply, err)
 		}
+		prior.finishLog("Info", "wireguard shutdown complete for replacement")
 	}
 	previousLease := m.lease
 	m.stopPeerSample()
@@ -120,6 +124,7 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 	link, err := m.kernel.Create(prepared, initial)
 	if err == nil {
 		m.active = &managed{link: link, config: prepared, roster: peers.NewRoster(initial.Peers), startedAt: time.Now()}
+		m.active.log("Info", "WireGuard interface "+link.Name+" initialized successfully")
 		m.setLease(newLease)
 		m.schedulePeerSample(m.active)
 		return StartResult{Info: m.describe(true), ExcludedPeers: initial.Excluded}, nil
@@ -132,6 +137,7 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 		return StartResult{}, errors.Join(ErrRecovery, err, restoreErr)
 	}
 	m.active = &managed{link: restored, config: prior.config, roster: prior.roster, startedAt: time.Now()}
+	m.active.log("Warning", "WireGuard interface "+restored.Name+" restored after a failed replacement")
 	m.setLease(previousLease)
 	m.schedulePeerSample(m.active)
 	return StartResult{}, errors.Join(ErrApply, err)

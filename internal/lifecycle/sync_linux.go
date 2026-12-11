@@ -75,18 +75,23 @@ func applyRoster(kernel peerKernel, active *managed, desired config.PeerSet) (Sy
 	retirePeers(active, retire, len(plan.Writes) != 0)
 	active.roster = peers.NewRoster(desired.Peers)
 	active.peerStateUnknown = false
-	return syncResult(plan, desired.Excluded), nil
+	out := syncResult(plan, desired.Excluded)
+	active.logPeerChanges(out)
+	return out, nil
 }
 
 func writePeers(kernel peerKernel, active *managed, plan peers.Plan) error {
 	if err := kernel.ApplyPeers(active.link, plan.Writes); err != nil {
 		if errors.Is(err, execution.ErrLinkMissing) {
+			active.log("Warning", "WireGuard interface unavailable for peer update")
 			return ErrLinkUnavailable
 		}
 		if restoreErr := restorePeers(kernel, active); restoreErr != nil {
 			active.peerStateUnknown = true
+			active.log("Error", "peer update failed and the native roster could not be restored")
 			return errors.Join(ErrSyncRecovery, err, restoreErr)
 		}
+		active.log("Warning", "peer update failed; the prior roster was restored")
 		return errors.Join(ErrSync, err)
 	}
 	return nil

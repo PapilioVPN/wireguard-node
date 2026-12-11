@@ -92,6 +92,9 @@ func refreshPeerSample(kernel peerKernel, active *managed, interval time.Duratio
 	default:
 		active.peerLedger.Observe(time.Now(), observed, active.roster.Owner)
 	}
+	if err != nil && active.peerReadError == nil {
+		active.log("Warning", "WireGuard peer sample skipped ("+ErrorCode(err)+")")
+	}
 	active.nextPeerRead, active.peerReadError = time.Now().Add(interval), err
 	return err
 }

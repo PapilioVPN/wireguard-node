@@ -36,5 +36,7 @@ func (m *Manager) UpdatePeers(ctx context.Context, id string, changes []config.P
 	}
 	retirePeers(active, plan.Retire, len(plan.Writes) != 0)
 	active.roster.Commit(plan)
-	return syncResult(plan.Plan, plan.Excluded), nil
+	out := syncResult(plan.Plan, plan.Excluded)
+	active.logPeerChanges(out)
+	return out, nil
 }

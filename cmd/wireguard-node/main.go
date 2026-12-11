@@ -60,6 +60,8 @@ func serve(ctx context.Context, httpPath, grpcPath string, peerSample time.Durat
 		left--
 	case <-ctx.Done():
 	}
+	// End active execution streams before waiting for graceful transport shutdown.
+	result = errors.Join(result, manager.Close())
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	rpcDone := make(chan struct{})
@@ -79,7 +81,7 @@ func serve(ctx context.Context, httpPath, grpcPath string, peerSample time.Durat
 	for range left {
 		result = errors.Join(result, listenerError(<-done))
 	}
-	return errors.Join(result, manager.Close())
+	return result
 }
 
 func listenerError(err error) error {
