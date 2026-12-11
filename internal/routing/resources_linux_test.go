@@ -33,18 +33,18 @@ func TestNativeRollbackAfterLostNFTAcknowledgement(t *testing.T) {
 	}
 	wrapped := filepath.Join(t.TempDir(), "nft")
 	t.Setenv("WG_TEST_NFT", nft)
-	if err := os.WriteFile(wrapped, []byte("#!/bin/sh\ncase \"$*\" in *' -f -'*) exec \"$WG_TEST_NFT\" \"$@\" >/dev/null;; esac\nexec \"$WG_TEST_NFT\" \"$@\"\n"), 0700); err != nil {
+	if err := os.WriteFile(wrapped, []byte("#!/bin/sh\nif [ \"${3:-}\" = -e ]; then exec \"$WG_TEST_NFT\" \"$@\" >/dev/null; fi\nexec \"$WG_TEST_NFT\" \"$@\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	p := &Plan{links: links, egress: lo.Attrs().Index, nft: wrapped, intent: config.Routing{
 		EgressInterface: "lo", Masquerade: true, Policy: &config.PolicyRoute{Table: 20242, Priority: 18242},
 	}}
-	res, err := p.Apply("wgnative", 99, "ack_lost")
-	if err == nil || res.nat == nil || res.nat.handle != 0 || res.route == nil || res.rule != nil {
-		t.Fatalf("expected a kernel batch with lost acknowledgement after a native route write: state=%+v err=%v", res, err)
+	res, applyErr := p.Apply("wgnative", 99, "ack_lost")
+	if applyErr == nil || res.nat == nil || res.nat.handle != 0 || res.route == nil || res.rule != nil {
+		t.Fatalf("expected a kernel batch with lost acknowledgement after a native route write: state=%+v err=%v", res, applyErr)
 	}
 	if handle, _, err := res.nat.observed(); err != nil || handle == 0 {
-		t.Fatalf("lost ACK fixture did not actually install the NAT table: %d %v", handle, err)
+		t.Fatalf("lost ACK fixture did not actually install the NAT table: handle=%d read=%v install=%v", handle, err, applyErr)
 	}
 	before, err := policyRoutes(links, 20242)
 	if err != nil || len(before) != 1 {

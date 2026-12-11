@@ -39,7 +39,9 @@ func (t *natTable) install(ingress, egress int) error {
 	rules := fmt.Sprintf("create table ip %[1]s { comment %[1]q; }\n"+
 		"add chain ip %[1]s postrouting { type nat hook postrouting priority srcnat; policy accept; }\n"+
 		"add rule ip %[1]s postrouting iif %[2]d oif %[3]d masquerade\n", t.name, ingress, egress)
-	out, err := t.command(rules, "-j", "-a", "-e", "-f", "-")
+	// nft 1.0.9 drops a textual batch when JSON echo reads a pipe. Passing
+	// the bounded batch as one argument keeps one atomic kernel transaction.
+	out, err := t.command("-j", "-a", "-e", rules)
 	if err != nil {
 		return fmt.Errorf("install WireGuard NAT: %w", err)
 	}
@@ -77,7 +79,7 @@ func (t *natTable) owns(table nftTableRecord) bool {
 // Read back only this table. It also recovers the handle if a batch was
 // committed but the command's acknowledgement was lost.
 func (t *natTable) observed() (handle uint64, rulePresent bool, err error) {
-	out, err := t.command("", "-j", "-a", "list", "table", "ip", t.name)
+	out, err := t.command("-j", "-a", "list", "table", "ip", t.name)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, false, nil
 	}
@@ -113,21 +115,18 @@ func (t *natTable) remove() error {
 		}
 		handle = h
 	}
-	_, err := t.command("", "delete", "table", "ip", "handle", strconv.FormatUint(handle, 10))
+	_, err := t.command("delete", "table", "ip", "handle", strconv.FormatUint(handle, 10))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	return err
 }
 
-func (t *natTable) command(input string, args ...string) ([]byte, error) {
+func (t *natTable) command(args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, t.nft, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
-	if input != "" {
-		cmd.Stdin = strings.NewReader(input)
-	}
 	out, err := cmd.Output()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
