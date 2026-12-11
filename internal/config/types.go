@@ -39,6 +39,7 @@ type Peer struct {
 type Link struct {
 	Name         string
 	PrivateKey   wgtypes.Key
+	PublicKey    wgtypes.Key
 	PresharedKey *wgtypes.Key
 	ListenPort   int
 	MTU          int
@@ -55,4 +56,10 @@ type ManagedPeer struct {
 	ID       string
 	Key      wgtypes.Key
 	Prefixes []netip.Prefix
+}
+
+// PeerChange explicitly replaces or removes one peer in a partial request.
+type PeerChange struct {
+	Peer
+	Remove bool `json:"remove,omitempty"`
 }

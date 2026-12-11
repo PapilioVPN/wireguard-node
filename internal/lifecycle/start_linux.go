@@ -7,6 +7,7 @@ import (
 
 	"github.com/PapilioVPN/wireguard-node/internal/config"
 	"github.com/PapilioVPN/wireguard-node/internal/execution"
+	"github.com/PapilioVPN/wireguard-node/internal/peers"
 )
 
 var (
@@ -32,7 +33,7 @@ type Manager struct {
 type managed struct {
 	link             execution.Link
 	config           config.Link
-	roster           config.PeerSet
+	roster           *peers.Roster
 	peerStateUnknown bool
 }
 
@@ -105,14 +106,14 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 	m.active = nil
 	link, err := m.kernel.Create(prepared, initial)
 	if err == nil {
-		m.active = &managed{link: link, config: prepared, roster: initial}
+		m.active = &managed{link: link, config: prepared, roster: peers.NewRoster(initial.Peers)}
 		m.setLease(newLease)
 		return StartResult{Info: m.describe(true), ExcludedPeers: initial.Excluded}, nil
 	}
 	if prior == nil || prior.link.Name == prepared.Name && errors.Is(err, execution.ErrOccupied) {
 		return StartResult{}, errors.Join(ErrApply, err)
 	}
-	restored, restoreErr := m.kernel.Create(prior.config, prior.roster)
+	restored, restoreErr := m.kernel.Create(prior.config, config.PeerSet{Peers: prior.roster.Snapshot()})
 	if restoreErr != nil {
 		return StartResult{}, errors.Join(ErrRecovery, err, restoreErr)
 	}

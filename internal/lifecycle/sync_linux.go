@@ -55,7 +55,7 @@ type peerKernel interface {
 }
 
 func applyRoster(kernel peerKernel, active *managed, desired config.PeerSet) (SyncResult, error) {
-	plan := peers.Sync(active.roster.Peers, desired.Peers, active.config.PresharedKey)
+	plan := peers.Sync(active.roster.Snapshot(), desired.Peers, active.config.PresharedKey)
 	if active.peerStateUnknown {
 		observed, err := kernel.ObservePeers(active.link)
 		if err != nil {
@@ -63,20 +63,30 @@ func applyRoster(kernel peerKernel, active *managed, desired config.PeerSet) (Sy
 		}
 		plan = peers.FromKernel(observed, desired.Peers, active.config.PresharedKey)
 	}
-	err := kernel.ApplyPeers(active.link, plan.Writes)
-	if err != nil {
+	if err := writePeers(kernel, active, plan); err != nil {
+		return SyncResult{}, err
+	}
+	active.roster = peers.NewRoster(desired.Peers)
+	active.peerStateUnknown = false
+	return syncResult(plan, desired.Excluded), nil
+}
+
+func writePeers(kernel peerKernel, active *managed, plan peers.Plan) error {
+	if err := kernel.ApplyPeers(active.link, plan.Writes); err != nil {
 		if errors.Is(err, execution.ErrLinkMissing) {
-			return SyncResult{}, ErrLinkUnavailable
+			return ErrLinkUnavailable
 		}
 		if restoreErr := restorePeers(kernel, active); restoreErr != nil {
 			active.peerStateUnknown = true
-			return SyncResult{}, errors.Join(ErrSyncRecovery, err, restoreErr)
+			return errors.Join(ErrSyncRecovery, err, restoreErr)
 		}
-		return SyncResult{}, errors.Join(ErrSync, err)
+		return errors.Join(ErrSync, err)
 	}
-	active.roster = desired
-	active.peerStateUnknown = false
-	return SyncResult{Added: plan.Added, Updated: plan.Updated, Removed: plan.Removed, ExcludedPeers: desired.Excluded}, nil
+	return nil
+}
+
+func syncResult(plan peers.Plan, excluded []string) SyncResult {
+	return SyncResult{Added: plan.Added, Updated: plan.Updated, Removed: plan.Removed, ExcludedPeers: excluded}
 }
 
 func restorePeers(kernel peerKernel, active *managed) error {
@@ -84,7 +94,7 @@ func restorePeers(kernel peerKernel, active *managed) error {
 	if err != nil {
 		return err
 	}
-	plan := peers.FromKernel(observed, active.roster.Peers, active.config.PresharedKey)
+	plan := peers.FromKernel(observed, active.roster.Snapshot(), active.config.PresharedKey)
 	if err := kernel.ApplyPeers(active.link, plan.Writes); err != nil {
 		return err
 	}

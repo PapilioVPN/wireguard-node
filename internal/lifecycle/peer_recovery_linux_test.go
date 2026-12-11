@@ -50,7 +50,7 @@ func TestRosterFailureRecovery(t *testing.T) {
 			{PublicKey: start[0].PublicKey, AllowedIPs: start[0].AllowedIPs},
 			{PublicKey: start[1].PublicKey, AllowedIPs: start[1].AllowedIPs},
 		}, faults: faults}
-		active := &managed{roster: before}
+		active := &managed{roster: peers.NewRoster(before.Peers)}
 		_, err := applyRoster(k, active, request)
 		if faults == 1 && (!errors.Is(err, ErrSync) || active.peerStateUnknown) {
 			t.Fatalf("known rollback mislabeled: %v", err)
@@ -58,7 +58,7 @@ func TestRosterFailureRecovery(t *testing.T) {
 		if faults == 2 && (!errors.Is(err, ErrSyncRecovery) || !active.peerStateUnknown) {
 			t.Fatalf("uncertain rollback mislabeled: %v", err)
 		}
-		if active.roster.Peers[1].Key != two.Key || len(k.calls) != 2 {
+		if !slices.ContainsFunc(active.roster.Snapshot(), func(p config.ManagedPeer) bool { return p.Key == two.Key }) || len(k.calls) != 2 {
 			t.Fatal("failed write committed a speculative roster or skipped compensation")
 		}
 		for _, call := range k.calls {

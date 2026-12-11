@@ -15,7 +15,7 @@ func PreparePeers(link Link, input []Peer) (PeerSet, error) {
 	byID := make(map[string]bool, len(input))
 	keys := make(map[wgtypes.Key]bool, len(input))
 	occupied := make(map[netip.Prefix]bool)
-	server := link.PrivateKey.PublicKey()
+	server := link.PublicKey
 	for i := len(input) - 1; i >= 0; i-- {
 		p := input[i]
 		if p.ID == "" || byID[p.ID] {

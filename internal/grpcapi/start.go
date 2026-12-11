@@ -75,16 +75,24 @@ func decodePeers(input []*nodev1.Peer) ([]config.Peer, error) {
 	}
 	out := make([]config.Peer, 0, len(input))
 	for _, p := range input {
-		if len(p.GetAllowedIps()) > config.MaxPeerIPs {
-			return nil, config.ErrInvalid
-		}
-		allowed, err := prefixes(p.GetAllowedIps())
+		peer, err := decodePeer(p)
 		if err != nil {
-			return nil, config.ErrInvalid
+			return nil, err
 		}
-		out = append(out, config.Peer{ID: p.GetId(), PublicKey: p.GetPublicKey(), AllowedIPs: allowed})
+		out = append(out, peer)
 	}
 	return out, nil
+}
+
+func decodePeer(p *nodev1.Peer) (config.Peer, error) {
+	if p == nil || len(p.GetAllowedIps()) > config.MaxPeerIPs {
+		return config.Peer{}, config.ErrInvalid
+	}
+	allowed, err := prefixes(p.GetAllowedIps())
+	if err != nil {
+		return config.Peer{}, err
+	}
+	return config.Peer{ID: p.GetId(), PublicKey: p.GetPublicKey(), AllowedIPs: allowed}, nil
 }
 
 func prefixes(values []string) ([]netip.Prefix, error) {

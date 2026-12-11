@@ -5,6 +5,7 @@ import (
 
 	"github.com/PapilioVPN/wireguard-node/internal/config"
 	"github.com/PapilioVPN/wireguard-node/internal/grpcapi/nodev1"
+	"github.com/PapilioVPN/wireguard-node/internal/lifecycle"
 )
 
 func (s service) SyncPeers(ctx context.Context, req *nodev1.SyncPeersRequest) (*nodev1.SyncResult, error) {
@@ -19,6 +20,10 @@ func (s service) SyncPeers(ctx context.Context, req *nodev1.SyncPeersRequest) (*
 	if err != nil {
 		return nil, rpcError(err)
 	}
+	return syncResult(out), nil
+}
+
+func syncResult(out lifecycle.SyncResult) *nodev1.SyncResult {
 	return &nodev1.SyncResult{Added: out.Added, Updated: out.Updated, Removed: out.Removed,
-		ExcludedPeers: out.ExcludedPeers}, nil
+		ExcludedPeers: out.ExcludedPeers}
 }

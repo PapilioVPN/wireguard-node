@@ -30,6 +30,8 @@ func Handler(manager *lifecycle.Manager) http.Handler {
 	})
 	h.HandleFunc("POST /v1/stop", func(w http.ResponseWriter, r *http.Request) { stop(manager, w, r) })
 	h.HandleFunc("POST /v1/peers/sync", func(w http.ResponseWriter, r *http.Request) { syncPeers(manager, w, r) })
+	h.HandleFunc("POST /v1/peers/update", func(w http.ResponseWriter, r *http.Request) { updatePeers(manager, w, r) })
+	h.HandleFunc("POST /v1/peers/update/chunks", func(w http.ResponseWriter, r *http.Request) { updatePeersChunked(manager, w, r) })
 	return h
 }
 
@@ -65,13 +67,17 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 			return true
 		}
 	}
+	invalidBody(w, err)
+	return false
+}
+
+func invalidBody(w http.ResponseWriter, err error) {
 	var limit *http.MaxBytesError
 	if errors.As(err, &limit) {
 		write(w, http.StatusRequestEntityTooLarge, failure{Code: "request_too_large"})
 	} else {
 		write(w, http.StatusBadRequest, failure{Code: "invalid_config"})
 	}
-	return false
 }
 
 func write(w http.ResponseWriter, status int, value any) {

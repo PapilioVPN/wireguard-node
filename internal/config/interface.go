@@ -31,6 +31,7 @@ func PrepareLink(in Interface) (Link, error) {
 		return Link{}, invalid("private key")
 	}
 	out.PrivateKey = key
+	out.PublicKey = key.PublicKey()
 	if in.PresharedKey != "" {
 		psk, err := wgtypes.ParseKey(in.PresharedKey)
 		if err != nil {
