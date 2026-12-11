@@ -123,6 +123,18 @@ func (k *Kernel) Remove(id Link) error {
 	return nil
 }
 
+// CheckLink verifies native ownership without requiring the link to be up.
+func (k *Kernel) CheckLink(id Link) error {
+	link, err := k.owned(id)
+	if err != nil {
+		return err
+	}
+	if link == nil {
+		return ErrLinkMissing
+	}
+	return nil
+}
+
 func (k *Kernel) owned(id Link) (netlink.Link, error) {
 	link, err := k.links.LinkByIndex(id.Index)
 	if missing(err) {

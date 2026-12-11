@@ -31,6 +31,7 @@ type Manager struct {
 	epoch              uint64
 	peerSampleInterval time.Duration
 	peerTimer          *time.Timer
+	runtimeStats       stats.RuntimeSampler
 }
 
 type managed struct {
@@ -42,6 +43,7 @@ type managed struct {
 	peerLedger       stats.PeerLedger
 	nextPeerRead     time.Time
 	peerReadError    error
+	startedAt        time.Time
 }
 
 type Info struct {
@@ -117,7 +119,7 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 	m.active = nil
 	link, err := m.kernel.Create(prepared, initial)
 	if err == nil {
-		m.active = &managed{link: link, config: prepared, roster: peers.NewRoster(initial.Peers)}
+		m.active = &managed{link: link, config: prepared, roster: peers.NewRoster(initial.Peers), startedAt: time.Now()}
 		m.setLease(newLease)
 		m.schedulePeerSample(m.active)
 		return StartResult{Info: m.describe(true), ExcludedPeers: initial.Excluded}, nil
@@ -129,7 +131,7 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 	if restoreErr != nil {
 		return StartResult{}, errors.Join(ErrRecovery, err, restoreErr)
 	}
-	m.active = &managed{link: restored, config: prior.config, roster: prior.roster}
+	m.active = &managed{link: restored, config: prior.config, roster: prior.roster, startedAt: time.Now()}
 	m.setLease(previousLease)
 	m.schedulePeerSample(m.active)
 	return StartResult{}, errors.Join(ErrApply, err)

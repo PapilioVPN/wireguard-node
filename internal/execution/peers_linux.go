@@ -11,7 +11,7 @@ var ErrLinkMissing = errors.New("owned_interface_missing")
 // ApplyPeers applies a targeted set of native peer writes to an owned link.
 // A returned error can mean some writes were applied by the kernel.
 func (k *Kernel) ApplyPeers(id Link, writes []wgtypes.PeerConfig) error {
-	if err := k.requireOwned(id); err != nil {
+	if err := k.CheckLink(id); err != nil {
 		return err
 	}
 	if len(writes) == 0 {
@@ -21,7 +21,7 @@ func (k *Kernel) ApplyPeers(id Link, writes []wgtypes.PeerConfig) error {
 }
 
 func (k *Kernel) ObservePeers(id Link) ([]wgtypes.Peer, error) {
-	if err := k.requireOwned(id); err != nil {
+	if err := k.CheckLink(id); err != nil {
 		return nil, err
 	}
 	device, err := k.wg.Device(id.Name)
@@ -29,15 +29,4 @@ func (k *Kernel) ObservePeers(id Link) ([]wgtypes.Peer, error) {
 		return nil, err
 	}
 	return device.Peers, nil
-}
-
-func (k *Kernel) requireOwned(id Link) error {
-	link, err := k.owned(id)
-	if err != nil {
-		return err
-	}
-	if link == nil {
-		return ErrLinkMissing
-	}
-	return nil
 }
