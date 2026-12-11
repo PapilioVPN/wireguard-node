@@ -91,7 +91,7 @@ func prefixes(values []string) ([]netip.Prefix, error) {
 
 func info(item lifecycle.Info) *nodev1.Info {
 	return &nodev1.Info{Started: item.Started, NodeVersion: item.NodeVersion, ExecutionId: item.ExecutionID,
-		InterfaceName: item.Interface, InterfaceIndex: int32(item.Index)}
+		InterfaceName: item.Interface, InterfaceIndex: int32(item.Index), WireguardToolsVersion: item.WireGuardToolsVersion}
 }
 
 func rpcError(err error) error {
@@ -100,6 +100,8 @@ func rpcError(err error) error {
 	switch reason {
 	case "invalid_config":
 		code = codes.InvalidArgument
+	case "stale_execution":
+		code = codes.FailedPrecondition
 	case "interface_occupied":
 		code = codes.AlreadyExists
 	case "canceled":

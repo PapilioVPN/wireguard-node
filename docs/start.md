@@ -8,6 +8,7 @@ It does not configure host forwarding, NAT, or policy routing.
 | --- | --- | --- |
 | Start or attach | POST /v1/start | Start |
 | Observe an execution after Start | GET /v1/info | GetInfo |
+| Stop an observed execution | POST /v1/stop | Stop |
 
 The request contains a typed interface config, initial peers and optional
 keep-alive seconds. It supplies the server private key and can supply a
@@ -41,3 +42,5 @@ lease. A zero lease disables expiry.
 
 Both management sockets must be in directories with mode 0700 owned by
 the daemon process. The daemon does not open a TCP management listener.
+
+See [Stop and Info](stop-info.md) for shutdown and version diagnostics.

@@ -16,11 +16,12 @@ var (
 )
 
 type Manager struct {
-	gate    chan struct{}
-	kernel  *execution.Kernel
-	active  *managed
-	version string
-	closed  bool
+	gate         chan struct{}
+	kernel       *execution.Kernel
+	active       *managed
+	version      string
+	toolsVersion string
+	closed       bool
 
 	lease    time.Duration
 	lastSeen time.Time
@@ -35,11 +36,12 @@ type managed struct {
 }
 
 type Info struct {
-	Started     bool   `json:"started"`
-	NodeVersion string `json:"node_version"`
-	ExecutionID string `json:"execution_id,omitempty"`
-	Interface   string `json:"interface_name,omitempty"`
-	Index       int    `json:"interface_index,omitempty"`
+	Started               bool   `json:"started"`
+	NodeVersion           string `json:"node_version"`
+	WireGuardToolsVersion string `json:"wireguard_tools_version,omitempty"`
+	ExecutionID           string `json:"execution_id,omitempty"`
+	Interface             string `json:"interface_name,omitempty"`
+	Index                 int    `json:"interface_index,omitempty"`
 }
 
 type StartResult struct {
@@ -55,7 +57,7 @@ func New(version string) (*Manager, error) {
 	}
 	gate := make(chan struct{}, 1)
 	gate <- struct{}{}
-	return &Manager{gate: gate, kernel: kernel, version: version}, nil
+	return &Manager{gate: gate, kernel: kernel, version: version, toolsVersion: execution.ToolsVersion()}, nil
 }
 
 func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResult, error) {
@@ -140,6 +142,7 @@ func (m *Manager) describe(started bool) Info {
 	if m.active != nil {
 		l := m.active.link
 		out.ExecutionID, out.Interface, out.Index = l.ID, l.Name, l.Index
+		out.WireGuardToolsVersion = m.toolsVersion
 	}
 	return out
 }
@@ -162,19 +165,3 @@ func (m *Manager) admit(ctx context.Context) error {
 }
 
 func (m *Manager) release() { m.gate <- struct{}{} }
-
-func (m *Manager) Close() error {
-	<-m.gate
-	defer m.release()
-	if m.closed {
-		return nil
-	}
-	m.closed = true
-	m.setLease(0)
-	var err error
-	if m.active != nil {
-		err = m.kernel.Remove(m.active.link)
-		m.active = nil
-	}
-	return errors.Join(err, m.kernel.Close())
-}

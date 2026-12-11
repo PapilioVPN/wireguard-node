@@ -14,25 +14,11 @@ func Handler(manager *lifecycle.Manager) http.Handler {
 	h := http.NewServeMux()
 	h.HandleFunc("POST /v1/start", func(w http.ResponseWriter, r *http.Request) {
 		var req *config.StartRequest
-		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
-		d.DisallowUnknownFields()
-		err := d.Decode(&req)
-		if err == nil {
-			if more := d.Decode(new(json.RawMessage)); more != io.EOF || req == nil {
-				err = config.ErrInvalid
-				var limit *http.MaxBytesError
-				if errors.As(more, &limit) {
-					err = more
-				}
-			}
+		if !decode(w, r, &req) {
+			return
 		}
-		if err != nil {
-			var limit *http.MaxBytesError
-			if errors.As(err, &limit) {
-				write(w, http.StatusRequestEntityTooLarge, failure{Code: "request_too_large"})
-			} else {
-				write(w, http.StatusBadRequest, failure{Code: "invalid_config"})
-			}
+		if req == nil {
+			write(w, http.StatusBadRequest, failure{Code: "invalid_config"})
 			return
 		}
 		out, err := manager.Start(r.Context(), *req)
@@ -42,6 +28,7 @@ func Handler(manager *lifecycle.Manager) http.Handler {
 		out, err := manager.Info(r.Context())
 		respond(w, out, err)
 	})
+	h.HandleFunc("POST /v1/stop", func(w http.ResponseWriter, r *http.Request) { stop(manager, w, r) })
 	return h
 }
 
@@ -59,12 +46,31 @@ func respond(w http.ResponseWriter, result any, err error) {
 	switch code {
 	case "invalid_config":
 		status = http.StatusBadRequest
-	case "interface_occupied":
+	case "interface_occupied", "stale_execution":
 		status = http.StatusConflict
 	case "canceled", "deadline_exceeded":
 		status = http.StatusRequestTimeout
 	}
 	write(w, status, failure{Code: code})
+}
+
+func decode(w http.ResponseWriter, r *http.Request, target any) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
+	d.DisallowUnknownFields()
+	err := d.Decode(target)
+	if err == nil {
+		err = d.Decode(new(json.RawMessage))
+		if errors.Is(err, io.EOF) {
+			return true
+		}
+	}
+	var limit *http.MaxBytesError
+	if errors.As(err, &limit) {
+		write(w, http.StatusRequestEntityTooLarge, failure{Code: "request_too_large"})
+	} else {
+		write(w, http.StatusBadRequest, failure{Code: "invalid_config"})
+	}
+	return false
 }
 
 func write(w http.ResponseWriter, status int, value any) {

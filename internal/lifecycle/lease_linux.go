@@ -32,9 +32,7 @@ func (m *Manager) schedule(epoch uint64) {
 			return
 		}
 		if time.Since(m.lastSeen) >= m.lease+leaseGrace {
-			if err := m.kernel.Remove(m.active.link); err == nil {
-				m.active = nil
-				m.setLease(0)
+			if err := m.stopActive(); err == nil {
 				return
 			}
 		}

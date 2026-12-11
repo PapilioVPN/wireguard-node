@@ -16,6 +16,10 @@ func ErrorCode(err error) string {
 		return "recovery_failed"
 	case errors.Is(err, execution.ErrOccupied):
 		return "interface_occupied"
+	case errors.Is(err, ErrStop):
+		return "stop_failed"
+	case errors.Is(err, ErrStale):
+		return "stale_execution"
 	case errors.Is(err, ErrClosed):
 		return "node_closed"
 	case errors.Is(err, context.Canceled):
