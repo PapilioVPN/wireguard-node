@@ -19,7 +19,7 @@ Download the full archive, its SHA-256 file and the matching installer from
 the [release](https://github.com/PapilioVPN/wireguard-node/releases/tag/v1.0.0).
 Place them in the same directory and pass the archive with `--archive`.
 
-To build it locally, use Go 1.27.3, Docker with Compose, `jq`, `wg`, `nft`,
+To build it locally, use Go 1.27.5, Docker with Compose, `jq`, `wg`, `nft`,
 and `setpriv` on a Linux amd64 builder. Then install from the extracted
 versioned installer and the adjacent archive and checksum:
 
@@ -60,7 +60,7 @@ by install, upgrade, or rollback.
 ## Run the native Linux amd64 package
 
 Download the native archive and its SHA-256 file from the same release, or
-build it from this checkout with Go 1.27.3. Go is not required on the machine
+build it from this checkout with Go 1.27.5. Go is not required on the machine
 that runs the extracted package.
 
 ```bash

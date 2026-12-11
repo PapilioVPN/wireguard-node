@@ -1,6 +1,6 @@
 module github.com/PapilioVPN/wireguard-node
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/vishvananda/netlink v1.3.1
