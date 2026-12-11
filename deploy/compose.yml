@@ -1,0 +1,20 @@
+services:
+  wireguard-node:
+    image: ${WIREGUARD_NODE_IMAGE:?Set WIREGUARD_NODE_IMAGE in .env}
+    platform: linux/amd64
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, SETUID, SETGID, SETPCAP]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    stop_grace_period: 15s
+    environment:
+      WIREGUARD_NODE_UID: ${WIREGUARD_NODE_UID:-65532}
+      WIREGUARD_NODE_GID: ${WIREGUARD_NODE_GID:-65532}
+    volumes:
+      - type: bind
+        source: ${WIREGUARD_NODE_RUN_DIR:-./run}
+        target: /run/wireguard-node
+        bind:
+          create_host_path: false
