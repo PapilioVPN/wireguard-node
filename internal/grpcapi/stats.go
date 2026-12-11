@@ -35,3 +35,15 @@ func (s service) GetPeerActivity(ctx context.Context, req *nodev1.PeerActivityRe
 	return &nodev1.PeerActivityResult{Id: out.ID, Online: out.Online, EndpointIp: out.EndpointIP,
 		LastActiveUnix: out.LastActiveUnix, LastHandshakeUnix: out.LastHandshakeUnix}, nil
 }
+
+func (s service) GetRuntimeStats(ctx context.Context, req *nodev1.RuntimeStatsRequest) (*nodev1.RuntimeStatsResult, error) {
+	out, err := s.manager.RuntimeStats(ctx, req.GetExecutionId())
+	if err != nil {
+		return nil, rpcError(err)
+	}
+	return &nodev1.RuntimeStatsResult{
+		Goroutines: out.Goroutines, GcCycles: out.GCCycles, AllocBytes: out.AllocBytes, TotalAllocBytes: out.TotalAllocBytes,
+		SysBytes: out.SysBytes, Mallocs: out.Mallocs, Frees: out.Frees, LiveObjects: out.LiveObjects,
+		PauseTotalNs: out.PauseTotalNS, UptimeSeconds: out.UptimeSeconds,
+	}, nil
+}
