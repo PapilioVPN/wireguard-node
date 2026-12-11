@@ -32,6 +32,7 @@ func Handler(manager *lifecycle.Manager) http.Handler {
 	h.HandleFunc("POST /v1/peers/sync", func(w http.ResponseWriter, r *http.Request) { syncPeers(manager, w, r) })
 	h.HandleFunc("POST /v1/peers/update", func(w http.ResponseWriter, r *http.Request) { updatePeers(manager, w, r) })
 	h.HandleFunc("POST /v1/peers/update/chunks", func(w http.ResponseWriter, r *http.Request) { updatePeersChunked(manager, w, r) })
+	h.HandleFunc("POST /v1/stats/interface", func(w http.ResponseWriter, r *http.Request) { interfaceTraffic(manager, w, r) })
 	return h
 }
 

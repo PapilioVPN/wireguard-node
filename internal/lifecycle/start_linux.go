@@ -8,6 +8,7 @@ import (
 	"github.com/PapilioVPN/wireguard-node/internal/config"
 	"github.com/PapilioVPN/wireguard-node/internal/execution"
 	"github.com/PapilioVPN/wireguard-node/internal/peers"
+	"github.com/PapilioVPN/wireguard-node/internal/stats"
 )
 
 var (
@@ -35,6 +36,7 @@ type managed struct {
 	config           config.Link
 	roster           *peers.Roster
 	peerStateUnknown bool
+	traffic          stats.InterfaceWindow
 }
 
 type Info struct {
@@ -118,6 +120,7 @@ func (m *Manager) Start(ctx context.Context, req config.StartRequest) (StartResu
 		return StartResult{}, errors.Join(ErrRecovery, err, restoreErr)
 	}
 	prior.link = restored
+	prior.traffic = stats.InterfaceWindow{}
 	m.active = prior
 	m.setLease(previousLease)
 	return StartResult{}, errors.Join(ErrApply, err)
