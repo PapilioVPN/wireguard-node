@@ -14,6 +14,7 @@ import (
 	"github.com/PapilioVPN/wireguard-node/internal/grpcapi"
 	"github.com/PapilioVPN/wireguard-node/internal/httpapi"
 	"github.com/PapilioVPN/wireguard-node/internal/lifecycle"
+	"github.com/PapilioVPN/wireguard-node/internal/probe"
 	"google.golang.org/grpc"
 )
 
@@ -23,15 +24,22 @@ func main() {
 	httpSocket := flag.String("socket", "", "private Unix HTTP socket")
 	grpcSocket := flag.String("grpc-socket", "", "private Unix gRPC socket")
 	peerSample := flag.Duration("peer-sample-interval", 10*time.Second, "interval for sampling native WireGuard peer counters")
+	egressURL := flag.String("egress-url", "", "optional HTTP or HTTPS reachability target")
+	egressDevice := flag.String("egress-device", "", "bind probes to this device rather than the managed WireGuard interface")
+	egressTimeout := flag.Duration("egress-timeout", 5*time.Second, "timeout for the outbound HEAD probe")
 	flag.Parse()
+	prober, err := probe.New(*egressURL, *egressDevice, *egressTimeout)
+	if err != nil {
+		log.Fatal(err)
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	if err := serve(ctx, *httpSocket, *grpcSocket, *peerSample); err != nil {
+	if err := serve(ctx, *httpSocket, *grpcSocket, *peerSample, prober); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func serve(ctx context.Context, httpPath, grpcPath string, peerSample time.Duration) error {
+func serve(ctx context.Context, httpPath, grpcPath string, peerSample time.Duration, prober *probe.Prober) error {
 	httpListener, err := listenPrivate(httpPath)
 	if err != nil {
 		return err
@@ -42,7 +50,7 @@ func serve(ctx context.Context, httpPath, grpcPath string, peerSample time.Durat
 		return err
 	}
 	defer grpcListener.Close()
-	manager, err := lifecycle.New(version, peerSample)
+	manager, err := lifecycle.New(version, peerSample, prober)
 	if err != nil {
 		return err
 	}

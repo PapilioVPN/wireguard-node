@@ -6,10 +6,15 @@ import (
 
 	"github.com/PapilioVPN/wireguard-node/internal/config"
 	"github.com/PapilioVPN/wireguard-node/internal/execution"
+	"github.com/PapilioVPN/wireguard-node/internal/probe"
 )
 
 func ErrorCode(err error) string {
 	switch {
+	case errors.Is(err, probe.ErrDisabled):
+		return "egress_probe_disabled"
+	case errors.Is(err, probe.ErrBusy):
+		return "egress_probe_busy"
 	case errors.Is(err, config.ErrInvalid):
 		return "invalid_config"
 	case errors.Is(err, ErrRecovery):
