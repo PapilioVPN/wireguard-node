@@ -38,6 +38,9 @@ func Handler(manager *lifecycle.Manager) http.Handler {
 	h.HandleFunc("POST /v1/stats/runtime", func(w http.ResponseWriter, r *http.Request) { runtimeStats(manager, w, r) })
 	h.HandleFunc("GET /v1/logs", func(w http.ResponseWriter, r *http.Request) { streamLogs(manager, w, r) })
 	h.HandleFunc("POST /v1/egress/probe", func(w http.ResponseWriter, r *http.Request) { probeEgress(manager, w, r) })
+	h.HandleFunc("POST /v1/validate", validateConfig)
+	h.HandleFunc("POST /v1/interface/inspect", func(w http.ResponseWriter, r *http.Request) { inspectInterface(manager, w, r) })
+	h.HandleFunc("POST /v1/peers/list", func(w http.ResponseWriter, r *http.Request) { listPeers(manager, w, r) })
 	return h
 }
 

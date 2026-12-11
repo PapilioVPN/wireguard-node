@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/PapilioVPN/wireguard-node/internal/grpcapi/nodev1"
+	"github.com/PapilioVPN/wireguard-node/internal/stats"
 )
 
 func (s service) GetInterfaceTraffic(ctx context.Context, req *nodev1.InterfaceTrafficRequest) (*nodev1.Traffic, error) {
@@ -32,8 +33,12 @@ func (s service) GetPeerActivity(ctx context.Context, req *nodev1.PeerActivityRe
 	if err != nil {
 		return nil, rpcError(err)
 	}
+	return encodeActivity(out), nil
+}
+
+func encodeActivity(out stats.PeerActivity) *nodev1.PeerActivityResult {
 	return &nodev1.PeerActivityResult{Id: out.ID, Online: out.Online, EndpointIp: out.EndpointIP,
-		LastActiveUnix: out.LastActiveUnix, LastHandshakeUnix: out.LastHandshakeUnix}, nil
+		LastActiveUnix: out.LastActiveUnix, LastHandshakeUnix: out.LastHandshakeUnix}
 }
 
 func (s service) GetRuntimeStats(ctx context.Context, req *nodev1.RuntimeStatsRequest) (*nodev1.RuntimeStatsResult, error) {
