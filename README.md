@@ -21,11 +21,10 @@ For runtime diagnostics and data-plane setup, see [traffic and accounting](docs/
 
 ## One-Click Installation
 
-Build the Linux amd64 release package from this checkout, then run its installer. It verifies the archive, loads the offline image and starts WireGuard Node with Docker Compose.
+On Linux amd64, run the versioned release installer. It verifies the archive, loads the offline image and starts WireGuard Node with Docker Compose.
 
 ```bash
-bundle=$(bash scripts/ci/package.sh)
-sudo bash "${bundle%.tar.gz}-install.sh" --yes --archive "$bundle"
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL https://github.com/PapilioVPN/wireguard-node/releases/download/v1.0.0/wireguard-node-1.0.0-linux-amd64-install.sh -o "$f" && sudo bash "$f" --yes)
 ```
 
 See the [installation guide](docs/install.md) for private sockets, upgrades, rollback and running without Docker.

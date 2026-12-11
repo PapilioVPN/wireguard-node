@@ -2,10 +2,22 @@
 
 ## One-click installation
 
+On Linux amd64:
+
+```bash
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL https://github.com/PapilioVPN/wireguard-node/releases/download/v1.0.0/wireguard-node-1.0.0-linux-amd64-install.sh -o "$f" && sudo bash "$f" --yes)
+```
+
 The full Linux amd64 package includes a versioned installer, Docker Compose
 configuration and an offline container image. Linux supplies the WireGuard
 kernel implementation. The image includes `wg` and `nft` for diagnostics
 and managed NAT; Go is not needed on the target server.
+
+### Offline setup or local build
+
+Download the full archive, its SHA-256 file and the matching installer from
+the [release](https://github.com/PapilioVPN/wireguard-node/releases/tag/v1.0.0).
+Place them in the same directory and pass the archive with `--archive`.
 
 To build it locally, use Go 1.27.3, Docker with Compose, `jq`, `wg`, `nft`,
 and `setpriv` on a Linux amd64 builder. Then install from the extracted
@@ -47,8 +59,9 @@ by install, upgrade, or rollback.
 
 ## Run the native Linux amd64 package
 
-Build the native archive from this checkout with Go 1.27.3. Go is not
-required on the machine that runs the extracted package.
+Download the native archive and its SHA-256 file from the same release, or
+build it from this checkout with Go 1.27.3. Go is not required on the machine
+that runs the extracted package.
 
 ```bash
 bundle=$(bash scripts/ci/package-native.sh)

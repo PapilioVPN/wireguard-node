@@ -21,11 +21,10 @@
 
 ## 一键安装
 
-从本仓库构建 Linux amd64 软件包，然后运行其中的安装程序。安装程序会校验归档、导入离线镜像，并通过 Docker Compose 启动 WireGuard Node。
+在 Linux amd64 上运行对应版本的安装程序。它会校验归档、导入离线镜像，并通过 Docker Compose 启动 WireGuard Node。
 
 ```bash
-bundle=$(bash scripts/ci/package.sh)
-sudo bash "${bundle%.tar.gz}-install.sh" --yes --archive "$bundle"
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL https://github.com/PapilioVPN/wireguard-node/releases/download/v1.0.0/wireguard-node-1.0.0-linux-amd64-install.sh -o "$f" && sudo bash "$f" --yes)
 ```
 
 私有套接字、升级、回滚及不使用 Docker 的运行方法，请参阅[安装指南](docs/install.md)。

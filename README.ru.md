@@ -21,11 +21,10 @@
 
 ## Быстрая установка
 
-Соберите пакет Linux amd64 из этого репозитория и запустите установщик. Он проверит архив, загрузит автономный образ и запустит WireGuard Node через Docker Compose.
+В Linux amd64 запустите установщик выпуска. Он проверит архив, загрузит автономный образ и запустит WireGuard Node через Docker Compose.
 
 ```bash
-bundle=$(bash scripts/ci/package.sh)
-sudo bash "${bundle%.tar.gz}-install.sh" --yes --archive "$bundle"
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL https://github.com/PapilioVPN/wireguard-node/releases/download/v1.0.0/wireguard-node-1.0.0-linux-amd64-install.sh -o "$f" && sudo bash "$f" --yes)
 ```
 
 Закрытые сокеты, обновление, откат и запуск без Docker описаны в [руководстве по установке](docs/install.md).

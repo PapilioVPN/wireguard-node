@@ -23,11 +23,10 @@
 
 ## نصب یک‌خطی
 
-بستهٔ Linux amd64 را از همین مخزن بسازید و نصب‌کنندهٔ آن را اجرا کنید. نصب‌کننده صحت آرشیو را بررسی می‌کند، تصویر آفلاین را بارگذاری می‌کند و WireGuard Node را با Docker Compose بالا می‌آورد.
+در Linux amd64 نصب‌کنندهٔ نسخه‌دار را اجرا کنید. نصب‌کننده صحت آرشیو را بررسی می‌کند، تصویر آفلاین را بارگذاری می‌کند و WireGuard Node را با Docker Compose بالا می‌آورد.
 
 ```bash
-bundle=$(bash scripts/ci/package.sh)
-sudo bash "${bundle%.tar.gz}-install.sh" --yes --archive "$bundle"
+(f=$(mktemp) && trap 'rm -f "$f"' EXIT && curl -fsSL https://github.com/PapilioVPN/wireguard-node/releases/download/v1.0.0/wireguard-node-1.0.0-linux-amd64-install.sh -o "$f" && sudo bash "$f" --yes)
 ```
 
 برای مسیر سوکت‌های خصوصی، ارتقا، بازگشت نسخه و اجرا بدون Docker، [راهنمای نصب](docs/install.md) را ببینید.

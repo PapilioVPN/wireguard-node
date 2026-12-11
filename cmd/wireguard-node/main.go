@@ -19,7 +19,7 @@ import (
 	"google.golang.org/grpc"
 )
 
-var version = "0.1.0-dev"
+var version = "1.0.0"
 
 func main() {
 	showVersion := flag.Bool("version", false, "print the Node version")
