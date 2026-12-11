@@ -1,5 +1,50 @@
 # Install WireGuard Node
 
+## One-click installation
+
+The full Linux amd64 package includes a versioned installer, Docker Compose
+configuration and an offline container image. Linux supplies the WireGuard
+kernel implementation. The image includes `wg` and `nft` for diagnostics
+and managed NAT; Go is not needed on the target server.
+
+To build it locally, use Go 1.27.3, Docker with Compose, `jq`, `wg`, `nft`,
+and `setpriv` on a Linux amd64 builder. Then install from the extracted
+versioned installer and the adjacent archive and checksum:
+
+```bash
+bundle=$(bash scripts/ci/package.sh)
+sudo bash "${bundle%.tar.gz}-install.sh" --yes --archive "$bundle"
+```
+
+The default directory is `/opt/papiliovpn-wireguard-node`. Pass
+`--directory /absolute/path` to use another directory. The installer checks
+SHA-256 and the embedded image version, loads the image into local Docker,
+and starts Compose with no pull. Missing Docker and Compose can be installed
+as root on supported Linux distributions. On a prepared target, `--archive`
+does not need the registries or package repositories.
+
+The service uses the host network namespace so it can manage the host's
+WireGuard interfaces. It does not publish a management TCP port. It drops
+bootstrap privileges and keeps `NET_ADMIN`. The invoking user's private
+socket directory contains `run/node.sock` and `run/node-grpc.sock`. With
+`sudo` the daemon uses the original user's UID and GID. Direct root installs
+use UID and GID 65532.
+The installer checks readiness on those sockets and verifies the image ID.
+
+## Upgrade and rollback
+
+Run the new version's installer against the same directory. To reuse an
+already healthy installation at that version, omit `--archive` on the
+versioned installer. The operator's `compose.override.yml` is preserved.
+If the candidate fails to start, the installer restores the prior image and
+its last verified Compose settings. The current release changes only after
+a successful readiness check. Check `install.log` for details.
+
+The installer starts the management process, not a particular tunnel. As
+with the native variant, reissue [Start](start.md) after replacing the daemon
+if the interface should be running. Interface execution state is not replayed
+by install, upgrade, or rollback.
+
 ## Run the native Linux amd64 package
 
 Build the native archive from this checkout with Go 1.27.3. Go is not

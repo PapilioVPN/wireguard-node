@@ -19,20 +19,16 @@ Read the [installation guide](docs/install.md), then see [start and attach](docs
 
 For runtime diagnostics and data-plane setup, see [traffic and accounting](docs/traffic.md), [runtime stats](docs/runtime.md), [logs](docs/logs.md), [egress](docs/egress.md), and [IPv4 routing](docs/routing.md).
 
-## Native Installation
+## One-Click Installation
 
-Build and verify the Linux amd64 package from this checkout, then start the daemon. The kernel provides WireGuard. The daemon opens separate private Unix sockets for HTTP and gRPC.
+Build the Linux amd64 release package from this checkout, then run its installer. It verifies the archive, loads the offline image and starts WireGuard Node with Docker Compose.
 
 ```bash
-bundle=$(bash scripts/ci/package-native.sh)
-(cd "$(dirname "$bundle")" && sha256sum -c "$(basename "$bundle").sha256")
-destination=$(mktemp -d)
-tar -xzf "$bundle" -C "$destination"
-(cd "$destination/wireguard-node" && sha256sum -c MANIFEST.sha256)
-sudo env WIREGUARD_NODE_RUN_DIR=/run/wireguard-node "$destination/wireguard-node/run.sh"
+bundle=$(bash scripts/ci/package.sh)
+sudo bash "${bundle%.tar.gz}-install.sh" --yes --archive "$bundle"
 ```
 
-Use the [installation guide](docs/install.md) to check readiness and the [Start API](docs/start.md) to configure an interface.
+See the [installation guide](docs/install.md) for private sockets, upgrades, rollback and running without Docker.
 
 ## Contributors
 

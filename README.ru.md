@@ -19,20 +19,16 @@
 
 Для диагностики и настройки сети см. [учёт трафика](docs/traffic.md), [статистику процесса](docs/runtime.md), [журналы](docs/logs.md), [проверку исходящего доступа](docs/egress.md) и [маршрутизацию IPv4](docs/routing.md).
 
-## Нативная установка
+## Быстрая установка
 
-Соберите и проверьте пакет Linux amd64 из этого репозитория, затем запустите службу. WireGuard предоставляет ядро Linux. Служба открывает отдельные закрытые Unix-сокеты для HTTP и gRPC.
+Соберите пакет Linux amd64 из этого репозитория и запустите установщик. Он проверит архив, загрузит автономный образ и запустит WireGuard Node через Docker Compose.
 
 ```bash
-bundle=$(bash scripts/ci/package-native.sh)
-(cd "$(dirname "$bundle")" && sha256sum -c "$(basename "$bundle").sha256")
-destination=$(mktemp -d)
-tar -xzf "$bundle" -C "$destination"
-(cd "$destination/wireguard-node" && sha256sum -c MANIFEST.sha256)
-sudo env WIREGUARD_NODE_RUN_DIR=/run/wireguard-node "$destination/wireguard-node/run.sh"
+bundle=$(bash scripts/ci/package.sh)
+sudo bash "${bundle%.tar.gz}-install.sh" --yes --archive "$bundle"
 ```
 
-См. [руководство](docs/install.md) для проверки готовности и [API Start](docs/start.md) для настройки интерфейса.
+Закрытые сокеты, обновление, откат и запуск без Docker описаны в [руководстве по установке](docs/install.md).
 
 ## Участие в разработке
 

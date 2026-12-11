@@ -19,20 +19,16 @@
 
 运行诊断和数据路径配置请参阅[流量与计量](docs/traffic.md)、[运行时统计](docs/runtime.md)、[日志](docs/logs.md)、[出口探测](docs/egress.md)和 [IPv4 路由](docs/routing.md)。
 
-## 原生安装
+## 一键安装
 
-从本仓库构建并验证 Linux amd64 软件包，然后启动服务。WireGuard 由 Linux 内核提供。服务为 HTTP 和 gRPC 分别打开私有 Unix 套接字。
+从本仓库构建 Linux amd64 软件包，然后运行其中的安装程序。安装程序会校验归档、导入离线镜像，并通过 Docker Compose 启动 WireGuard Node。
 
 ```bash
-bundle=$(bash scripts/ci/package-native.sh)
-(cd "$(dirname "$bundle")" && sha256sum -c "$(basename "$bundle").sha256")
-destination=$(mktemp -d)
-tar -xzf "$bundle" -C "$destination"
-(cd "$destination/wireguard-node" && sha256sum -c MANIFEST.sha256)
-sudo env WIREGUARD_NODE_RUN_DIR=/run/wireguard-node "$destination/wireguard-node/run.sh"
+bundle=$(bash scripts/ci/package.sh)
+sudo bash "${bundle%.tar.gz}-install.sh" --yes --archive "$bundle"
 ```
 
-请参阅[安装指南](docs/install.md)检查服务状态，或通过 [Start API](docs/start.md) 配置接口。
+私有套接字、升级、回滚及不使用 Docker 的运行方法，请参阅[安装指南](docs/install.md)。
 
 ## 参与贡献
 

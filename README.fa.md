@@ -21,20 +21,16 @@
 
 برای عیب‌یابی و تنظیم مسیر داده، [ترافیک و محاسبهٔ مصرف](docs/traffic.md)، [آمار اجرا](docs/runtime.md)، [لاگ‌ها](docs/logs.md)، [آزمون خروجی](docs/egress.md) و [مسیریابی IPv4](docs/routing.md) را بخوانید.
 
-## نصب بومی
+## نصب یک‌خطی
 
-بستهٔ Linux amd64 را از همین مخزن بسازید، صحت آن را بررسی کنید و سرویس را اجرا کنید. WireGuard را کرنل لینوکس فراهم می‌کند. سرویس برای HTTP و gRPC دو سوکت خصوصی جداگانه باز می‌کند.
+بستهٔ Linux amd64 را از همین مخزن بسازید و نصب‌کنندهٔ آن را اجرا کنید. نصب‌کننده صحت آرشیو را بررسی می‌کند، تصویر آفلاین را بارگذاری می‌کند و WireGuard Node را با Docker Compose بالا می‌آورد.
 
 ```bash
-bundle=$(bash scripts/ci/package-native.sh)
-(cd "$(dirname "$bundle")" && sha256sum -c "$(basename "$bundle").sha256")
-destination=$(mktemp -d)
-tar -xzf "$bundle" -C "$destination"
-(cd "$destination/wireguard-node" && sha256sum -c MANIFEST.sha256)
-sudo env WIREGUARD_NODE_RUN_DIR=/run/wireguard-node "$destination/wireguard-node/run.sh"
+bundle=$(bash scripts/ci/package.sh)
+sudo bash "${bundle%.tar.gz}-install.sh" --yes --archive "$bundle"
 ```
 
-برای بررسی آماده بودن سرویس، [راهنمای نصب](docs/install.md) را ببینید. برای پیکربندی رابط از [عملیات Start](docs/start.md) استفاده کنید.
+برای مسیر سوکت‌های خصوصی، ارتقا، بازگشت نسخه و اجرا بدون Docker، [راهنمای نصب](docs/install.md) را ببینید.
 
 ## مشارکت
 
